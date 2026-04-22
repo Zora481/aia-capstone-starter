@@ -22,9 +22,9 @@ In this capstone project, you will build a complete customer support chatbot wit
 
 ---
 
-**Lab 1 - Setting Up and Testing a Minimum Viable Product**
+**Lab 1 - Setting Up and Exploring the Starter Version**
 
-**Purpose: Verify the starter MCP server and RAG agent work correctly before adding enhancements.**
+**Purpose: Explore the starter MCP server and RAG agent to understand MCP best practices — the server owns data and intelligence while the agent acts as an orchestrator.**
 
 1. Get your *HF_TOKEN* Hugging Face token value from Day 1 and set it.
 
@@ -44,69 +44,76 @@ source ~/.bashrc
 
 <br><br>
 
-2. The capstone starter project contains a *minimal version* MCP server and RAG agent. Just to reengage our memory on the basics, let's explore what we have. First, change into the minimal_app subdirectory and let's look at what files we have to work with.
+2. The capstone starter project contains a *starter version* MCP server and RAG agent that demonstrates proper MCP architecture. Let's explore what we have. First, change into the starter_app subdirectory and let's look at what files we have to work with.
 
 ```
-cd minimal_app
+cd starter_app
 ls -la
 ```
 
    You should see:
-   - `mcp_server_minimal.py` - MCP server with classification and knowledge tools
-   - `rag_agent_minimal.py` - RAG agent with classification workflow
-   - `gradio_app_minimal.py` - Small Gradio interface
-   - `minimal_data.json` - data file for the app to use
-   - `gradio_minimal_styles.css` - style sheets for gradio web interface
-   - `README_MINIMAL.md` - README file about the minimal version
-   - `SETUP.md` - A setup doc for the minimal app
+   - `mcp_server_starter.py` - MCP server that owns classification, knowledge base search, and data lookup
+   - `rag_agent_starter.py` - RAG agent that acts as an orchestrator (discovers and calls MCP tools)
+   - `gradio_app_starter.py` - Gradio web interface
+   - `starter_data.json` - sample email and order data for the MCP server
+   - `gradio_starter_styles.css` - style sheets for gradio web interface
+   - `README_STARTER.md` - README file about the starter version
+   - `SETUP.md` - A setup doc for the starter app
 
 <br><br>
 
-3. Let's examine the starter MCP server. Open the file:
+3. Let's examine the MCP server first. This is where the data and intelligence live. Open the file:
 
 ```
-code mcp_server_minimal.py
+code mcp_server_starter.py
 ```
 
    Scroll through and note the core parts:
-   - **Section 1**: DATA LOADING - reads in the sample emails and orders data from the JSON file
-   - **Section 2**: MCP SERVER SETUP - defines a tool to list all the tools and one to call a tool
-   - **Section 3**: START THE SERVER - allows the server to be started via stdio transport and provides main entry point
+   - **Section 1**: DATA AND KNOWLEDGE BASE LOADING - reads emails/orders from the JSON file AND loads PDFs into a ChromaDB vector store. Notice: the *server* owns the vector store, not the agent.
+   - **Section 2**: MCP SERVER SETUP — TOOL DEFINITIONS - defines 5 tools with **rich descriptions** that tell the agent when and why to use each tool:
+      - `classify_query`: categorizes queries and returns a prompt template
+      - `search_knowledge`: semantic search over PDF documentation
+      - `search_emails`: search customer email history
+      - `search_orders`: search customer order records
+      - `list_capabilities`: self-description for agent startup
+   - **Section 3**: TOOL IMPLEMENTATIONS - the actual logic for each tool, returning structured JSON
+   - **Section 4**: MAIN — START THE SERVER - allows the server to be started via stdio transport
+
+   **Key MCP Best Practice**: The server owns classification logic, the knowledge base, AND the data. If you swap the agent for a different one, everything still works.
   
 <br><br>
 
-4. Now examine the RAG agent:
+4. Now examine the RAG agent — notice how it's a lightweight **orchestrator**:
 
 ```
-code rag_agent_minimal.py
+code rag_agent_starter.py
 ```
 
    Scroll through and note the core parts:
-   - **Section 1**: CONFIGURATION - Specifies model, KB path, and checks for Hugging Face token being in place
-   - **Section 2**: CLASSIFICATION KEYWORDS - Defines keyword lists for categorizing queries (account_security, device_troubleshooting, etc.) and the `classify_query()` function
-   - **Section 3**: AGENT CLASS - Implements a minimal RAG agent with initialization and functions for:
-      - `_load_pdf_documents()`: loading and parsing the knowledge base PDF documents
-      - `_setup_vector_store()`: creating/refreshing the ChromaDB vector db
-      - `clear_history()`: clears conversation history to start a fresh conversation
-      - `connect_mcp()`: connect to MCP server for working with emails and orders (fires up server via stdio)
-      - `search_knowledge_base()`: search the vector db for relevant hits
-      - `query_llm()`: takes the prompt (with RAG context) and queries the Hugging Face model
-      - `query()`: the workhorse - classifies the query, searches KB for relevant info, checks to see if need emails/order info, builds augmented prompt (including conversation history for follow-up context), sends it over to LLM and parses and delivers response
+   - **Section 1**: CONFIGURATION - Specifies model and checks for Hugging Face token
+   - **Section 2**: HELPER FUNCTIONS - `unwrap_mcp_result()` parses structured responses from MCP tools
+   - **Section 3**: AGENT CLASS (Orchestrator) - Implements an orchestrator agent with:
+      - `connect_mcp()`: connects to the MCP server AND discovers tools via `list_tools()` — caches tool names and descriptions
+      - `call_tool()`: generic method to invoke any MCP tool and parse results
+      - `get_tool_summary()`: builds a tool summary to include in LLM prompts (so the model knows what tools were used)
+      - `query_llm()`: sends the augmented prompt to the Hugging Face model
+      - `query()`: the orchestrator workflow — classifies via MCP, searches KB via MCP, enriches with email/order data via MCP, builds prompt with tool summary, and generates response
    - **Section 4**: Interactive mode when run directly
+
+   **Key MCP Best Practice**: The agent has NO local classification keywords, NO local ChromaDB, NO local data. Everything goes through MCP tool calls.
 
 <br><br>
 
-5. Let's run the agent in test mode. 
+5. Let's run the agent in test mode. Note: the first LLM request may take 20-30 seconds while the model loads.
 
 ```
-
-python rag_agent_minimal.py
+python rag_agent_starter.py
 ```
 
    Try these queries:
-   - `How do I reset my password?` (should use classification → account_security)
-   - `My device won't turn on` (should use classification → device_troubleshooting)
-   - `Tell me about OmniTech` (should use direct RAG)
+   - `How do I reset my password?` (→ classify_query → account_security → search_knowledge)
+   - `My device won't turn on` (→ classify_query → device_troubleshooting → search_knowledge)
+   - `Tell me about OmniTech` (→ classify_query → general_inquiry → search_knowledge)
 
 <br>
 
@@ -114,10 +121,12 @@ python rag_agent_minimal.py
 
 <br><br>
 
-6. Observe the workflow output:
-   - Searching the knowledge base
-   - Getting info from orders (if needed)
-   - Generating response with LLM
+6. Observe the orchestrator workflow output:
+   - **Step 1**: Classify query via MCP server (not locally!)
+   - **Step 2**: Search knowledge base via MCP server
+   - **Step 3**: Enrich with email/order data if relevant (via MCP)
+   - **Step 4**: Build augmented prompt with tool summary
+   - **Step 5**: Generate response with LLM
 
 
 When done, type `exit` to quit.
@@ -131,19 +140,19 @@ When done, type `exit` to quit.
 
 **Lab 2 - Adding a Web Interface**
 
-**Purpose: Add a Gradio interface onto the system.**
+**Purpose: Add a Gradio interface onto the starter system.**
 
-1. We've got a pre-configured Gradio interface for our minimal system. Still in the *minimal_app* directory, let's look at the gradio interface.
+1. We've got a pre-configured Gradio interface for our starter system. Still in the *starter_app* directory, let's look at the gradio interface.
 
 ```
-code gradio_app_minimal.py
+code gradio_app_starter.py
 ```
 
 <br><br>
 
 2. Scroll through and note the various parts.
 
-- GLOBAL STATE: Reads in CSS from (gradio_minimal_styles.css)[./minimal_app/gradio_minimal_styles.css]
+- GLOBAL STATE: Reads in CSS from [gradio_starter_styles.css](./starter_app/gradio_starter_styles.css)
 - CHAT FUNCTIONS: Implements a `send_message` function to pass the user message on to the agent and get a response
 - GRADIO UI: Implements the webpage, buttons, and other controls
 - MAIN: Creates and launches the app
@@ -153,7 +162,7 @@ code gradio_app_minimal.py
 3. Now, let's run the gradio app version of the tool. (Again, make sure your Hugging Face token is set.)
 
 ```
-python gradio_app_minimal.py
+python gradio_app_starter.py
 ```
 <br><br>
 

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-Minimal OmniTech Support Chatbot - Gradio Interface
+Starter OmniTech Support Chatbot - Gradio Interface
 ====================================================
 
-This is a simplified chatbot interface that demonstrates:
+This is the starter version chatbot interface that demonstrates:
 - Clean Gradio UI with just a chat interface
-- RAG (knowledge base search)
-- MCP (tool calling for emails/orders)
+- RAG (knowledge base search) via MCP server
+- MCP tool calling for classification, knowledge search, emails/orders
 
-Perfect for learning the basics without complexity!
+The agent acts as an orchestrator — all data operations go through the MCP server.
 """
 
 import gradio as gr
 from pathlib import Path
-from rag_agent_minimal import SyncAgent
+from rag_agent_starter import SyncAgent
 
 # ═══════════════════════════════════════════════════════════════════════════
 # GLOBAL STATE
@@ -23,7 +23,7 @@ from rag_agent_minimal import SyncAgent
 agent = None
 
 # Load CSS from external file
-CSS_FILE = Path(__file__).parent / "gradio_minimal_styles.css"
+CSS_FILE = Path(__file__).parent / "gradio_starter_styles.css"
 CUSTOM_CSS = ""
 if CSS_FILE.exists():
     CUSTOM_CSS = CSS_FILE.read_text()
@@ -106,7 +106,7 @@ def create_ui():
                 OmniTech Customer Support
             </h1>
             <p style="margin: 0.25rem 0 0 0; opacity: 0.9; font-size: 0.95rem;">
-                AI-Powered Support Assistant • Minimal Demo
+                AI-Powered Support Assistant • Starter Version
             </p>
         </div>
         """)
@@ -212,11 +212,11 @@ if __name__ == "__main__":
     app = create_ui()
 
     print("\n" + "="*60)
-    print("Starting OmniTech Support Chat (Minimal Version)")
+    print("Starting OmniTech Support Chat (Starter Version)")
     print("="*60)
     print("\nFeatures:")
-    print("  * RAG: Searches product documentation")
-    print("  * MCP: Can search emails and orders")
+    print("  * MCP Server: Classification, knowledge search, emails, orders")
+    print("  * Agent: Orchestrator pattern — discovers and calls MCP tools")
     print("  * Clean, simple interface")
     print("\n" + "="*60 + "\n")
 
