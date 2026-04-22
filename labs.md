@@ -52,10 +52,9 @@ ls -la
 ```
 
    You should see:
-   - `mcp_server_starter.py` - MCP server that owns classification, knowledge base search, and data lookup
+   - `mcp_server_starter.py` - MCP server that owns classification and knowledge base search
    - `rag_agent_starter.py` - RAG agent that acts as an orchestrator (discovers and calls MCP tools)
    - `gradio_app_starter.py` - Gradio web interface
-   - `starter_data.json` - sample email and order data for the MCP server
    - `gradio_starter_styles.css` - style sheets for gradio web interface
    - `README_STARTER.md` - README file about the starter version
    - `SETUP.md` - A setup doc for the starter app
@@ -69,17 +68,14 @@ code mcp_server_starter.py
 ```
 
    Scroll through and note the core parts:
-   - **Section 1**: DATA AND KNOWLEDGE BASE LOADING - reads emails/orders from the JSON file AND loads PDFs into a ChromaDB vector store. Notice: the *server* owns the vector store, not the agent.
-   - **Section 2**: MCP SERVER SETUP — TOOL DEFINITIONS - defines 5 tools with **rich descriptions** that tell the agent when and why to use each tool:
+   - **Section 1**: CLASSIFICATION AND KNOWLEDGE BASE - defines classification categories and loads PDFs into a ChromaDB vector store. Notice: the *server* owns the vector store, not the agent.
+   - **Section 2**: MCP SERVER SETUP — TOOL DEFINITIONS - defines 2 tools with **rich descriptions** that tell the agent when and why to use each tool:
       - `classify_query`: categorizes queries and returns a prompt template
       - `search_knowledge`: semantic search over PDF documentation
-      - `search_emails`: search customer email history
-      - `search_orders`: search customer order records
-      - `list_capabilities`: self-description for agent startup
    - **Section 3**: TOOL IMPLEMENTATIONS - the actual logic for each tool, returning structured JSON
    - **Section 4**: MAIN — START THE SERVER - allows the server to be started via stdio transport
 
-   **Key MCP Best Practice**: The server owns classification logic, the knowledge base, AND the data. If you swap the agent for a different one, everything still works.
+   **Key MCP Best Practice**: The server owns classification logic and the knowledge base. If you swap the agent for a different one, everything still works.
   
 <br><br>
 
@@ -97,7 +93,7 @@ code rag_agent_starter.py
       - `call_tool()`: generic method to invoke any MCP tool and parse results
       - `get_tool_summary()`: builds a tool summary to include in LLM prompts (so the model knows what tools were used)
       - `query_llm()`: sends the augmented prompt to the Hugging Face model
-      - `query()`: the orchestrator workflow — classifies via MCP, searches KB via MCP, enriches with email/order data via MCP, builds prompt with tool summary, and generates response
+      - `query()`: the orchestrator workflow — classifies via MCP, searches KB via MCP, builds prompt with tool summary, and generates response
    - **Section 4**: Interactive mode when run directly
 
    **Key MCP Best Practice**: The agent has NO local classification keywords, NO local ChromaDB, NO local data. Everything goes through MCP tool calls.
@@ -124,9 +120,8 @@ python rag_agent_starter.py
 6. Observe the orchestrator workflow output:
    - **Step 1**: Classify query via MCP server (not locally!)
    - **Step 2**: Search knowledge base via MCP server
-   - **Step 3**: Enrich with email/order data if relevant (via MCP)
-   - **Step 4**: Build augmented prompt with tool summary
-   - **Step 5**: Generate response with LLM
+   - **Step 3**: Build augmented prompt with tool summary
+   - **Step 4**: Generate response with LLM
 
 
 When done, type `exit` to quit.
@@ -203,15 +198,16 @@ Alternatively, you can get to the running app, by switching to the *PORTS* tab (
 
 **Purpose: Building out the full MCP server for the enhanced app.**
 
+> **What's new vs. the starter?** The starter MCP server has 2 tools (classify_query + search_knowledge) with 2 classification categories. The full version expands to 5+ classification categories and adds entirely new capabilities: a SQLite customer database, email/order lookup, support ticket creation, server statistics, and MCP resources — none of which exist in the starter.
 
 1. In this lab, we'll use the usual compare and merge process to build out the full version of the MCP Server with the following features:
 
-- Query classification into 5+ support categories 
+- Query classification into 5+ support categories (starter has 2)
 - Category-specific prompt templates
 - RAG-based knowledge retrieval
-- Customer database lookup
-- Support ticket creation
-- Server statistics
+- Customer database lookup (new)
+- Support ticket creation (new)
+- Server statistics (new)
 
 <br><br>
 
@@ -288,14 +284,15 @@ diff -q mcp_server.py extra/mcp_server_full_solution.txt && python -c "import mc
 
 **Purpose: Building out the full RAG agent for the enhanced app.**
 
+> **What's new vs. the starter?** The starter agent is a simple orchestrator with a 4-step workflow (classify → search → build prompt → generate). The full version adds customer context integration (email-based lookup), security monitoring (prompt injection detection), intelligent query routing (support vs. exploratory), and a synchronous wrapper class for Gradio.
 
 1. In this lab, we'll use the usual compare and merge process to build out the full version of the RAG agent with the following features:
 
-- Intelligent query routing (support vs. exploratory)
+- Intelligent query routing (support vs. exploratory) (new)
 - 4-step classification workflow
-- Customer context integration
+- Customer context integration (new — email-based customer lookup)
 - HuggingFace API integration
-- Synchronous wrapper for Gradio
+- Synchronous wrapper for Gradio (new)
   
 <br><br>
 
@@ -378,17 +375,18 @@ diff -q rag_agent.py extra/rag_agent_full_solution.txt && python -c "import rag_
 
 **Purpose: Building out the full Gradio interface for the enhanced app.**
 
+> **What's new vs. the starter?** The starter Gradio app is a simple chat-only interface. The full version adds a customer email selector, a developer mode toggle, and 5 additional tabs (Agent Dashboard, MCP Monitor, Knowledge Search, Tickets, Security) — all new functionality not present in the starter.
 
 1. In this lab, we'll use the usual compare and merge process to build out the full version of the Gradio interface with the following features:
 
-- Customer chat view with email selection
-- *Developer mode* toggle to see additional functionality
-- Agent dashboard with RAG analytics
-- MCP protocol monitor
-- Knowledge base search view
-- Ticket list
-- Logged security events
-- Quick action buttons
+- Customer chat view with email selection (new)
+- *Developer mode* toggle to see additional functionality (new)
+- Agent dashboard with RAG analytics (new)
+- MCP protocol monitor (new)
+- Knowledge base search view (new)
+- Ticket list (new)
+- Logged security events (new)
+- Quick action buttons (new)
   
 <br><br>
 

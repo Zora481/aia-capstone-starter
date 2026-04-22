@@ -7,7 +7,7 @@ This starter version demonstrates MCP best practices:
 - The AGENT is an orchestrator — it discovers tools, builds prompts,
   and routes queries, but does NOT own data or classification logic.
 - The MCP SERVER owns all data capabilities (classification, knowledge
-  search, email/order lookup).
+  search).
 - Tool descriptions from the server drive the agent's routing decisions.
 
 Key MCP Best Practices Demonstrated:
@@ -35,9 +35,6 @@ Architecture:
   │                    │           │                          │
   │  4. Build prompt   │           │                          │
   │     + call LLM    │           │                          │
-  │                    │           │                          │
-  │  5. Return        │           │                          │
-  │     response      │           │                          │
   └──────────────────┘           └──────────────────────────┘
 """
 
@@ -270,9 +267,8 @@ class SyncAgent:
         MCP Best Practice Workflow:
         1. CLASSIFY  → call classify_query tool on the server
         2. RETRIEVE  → call search_knowledge tool on the server
-        3. ENRICH    → optionally call search_emails / search_orders
-        4. PROMPT    → build augmented prompt with tool results + tool summary
-        5. GENERATE  → send to LLM and parse response
+        3. PROMPT    → build augmented prompt with tool results + tool summary
+        4. GENERATE  → send to LLM and parse response
         """
 
         if self.verbose:
@@ -315,38 +311,11 @@ class SyncAgent:
         elif isinstance(knowledge, str):
             knowledge_context = knowledge
 
-        # ── Step 3: Enrich with email/order data if relevant ──────────
-        # The agent uses the tool DESCRIPTIONS (from list_tools) to
-        # decide whether to call additional tools.
-        additional_context = ""
-        query_lower = user_message.lower()
-
-        # Check search_emails description for relevance cues
-        email_desc = self.tool_descriptions.get("search_emails", "")
-        if any(word in query_lower for word in ["email", "conversation", "ticket", "support history"]) or "@" in user_message:
-            if self.verbose:
-                print(f"\n[STEP 3a: ENRICHING WITH EMAIL DATA]")
-            email_match = re.search(r'[\w\.-]+@[\w\.-]+', user_message)
-            search_query = email_match.group(0) if email_match else user_message
-            email_result = await self.call_tool("search_emails", {"query": search_query})
-            if isinstance(email_result, str) and "No emails found" not in email_result:
-                additional_context += f"\nCustomer Email History:\n{email_result}\n"
-
-        # Check search_orders description for relevance cues
-        if any(word in query_lower for word in ["order", "shipping", "delivery", "tracking", "ord-"]):
-            if self.verbose:
-                print(f"\n[STEP 3b: ENRICHING WITH ORDER DATA]")
-            order_match = re.search(r'ORD-\d+', user_message, re.IGNORECASE)
-            search_query = order_match.group(0) if order_match else user_message
-            order_result = await self.call_tool("search_orders", {"query": search_query})
-            if isinstance(order_result, str) and "No orders found" not in order_result:
-                additional_context += f"\nOrder Information:\n{order_result}\n"
-
-        # ── Step 4: Build augmented prompt ────────────────────────────
+        # ── Step 3: Build augmented prompt ────────────────────────────
         # MCP Best Practice: Include the tool summary in the prompt so
         # the LLM knows what data sources were available and used.
         if self.verbose:
-            print(f"\n[STEP 4: BUILDING AUGMENTED PROMPT]")
+            print(f"\n[STEP 3: BUILDING AUGMENTED PROMPT]")
             if self.conversation_history:
                 print(f"  → Including {len(self.conversation_history)} previous exchange(s)")
             print(f"  → Sending to Hugging Face LLM ({HF_MODEL})...")
@@ -372,12 +341,10 @@ class SyncAgent:
 
 Product Documentation:
 {docs}
-{context}
 {history_section}
 Instructions:
 - Be friendly, helpful, and professional
 - Use the documentation to answer product questions
-- If email or order information is provided, use it to give personalized help
 - Keep responses concise (2-4 sentences)
 - If you don't know something, say so clearly
 - Always provide specific, actionable help
@@ -397,12 +364,11 @@ JSON Response:"""
             prompt_template=prompt_template,
             tool_summary=self.get_tool_summary(),
             docs=knowledge_context,
-            context=additional_context,
             history_section=history_section,
             question=user_message
         )
 
-        # ── Step 5: Generate LLM response ────────────────────────────
+        # ── Step 4: Generate LLM response ────────────────────────────
         llm_response = self.query_llm(full_prompt)
 
         # Parse response (handle JSON wrapped in markdown)
@@ -474,9 +440,9 @@ async def interactive_agent():
 
     print("\n" + "-"*60)
     print("Ready! Try these example queries:")
-    print("  • 'How do I reset my password?' (→ classify_query → account_security)")
-    print("  • 'My device won't turn on' (→ classify_query → device_troubleshooting)")
-    print("  • 'Tell me about OmniTech' (→ classify_query → general_inquiry)")
+    print("  • 'How do I reset my password?' (→ account_security)")
+    print("  • 'My device won't turn on' (→ device_troubleshooting)")
+    print("  • 'Tell me about OmniTech' (→ general_inquiry)")
     print("-"*60)
     print("Commands: 'exit'/'quit' to stop, 'clear' to reset history")
     print("Note: The agent remembers your last 3 exchanges for context!")

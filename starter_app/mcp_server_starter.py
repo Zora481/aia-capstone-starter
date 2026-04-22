@@ -15,9 +15,6 @@ Architecture (MCP Best Practices):
   │  Tools exposed:                                          │
   │   • classify_query    → categorize customer queries      │
   │   • search_knowledge  → semantic search over PDF docs    │
-  │   • search_emails     → search customer email history    │
-  │   • search_orders     → search customer order records    │
-  │   • list_capabilities → describe all available tools     │
   └─────────────────────────────────────────────────────────┘
 
 The agent connects via stdio, discovers tools via list_tools(),
@@ -38,31 +35,8 @@ from chromadb.utils import embedding_functions
 import pypdf
 
 # ═══════════════════════════════════════════════════════════════════════════
-# SECTION 1: DATA AND KNOWLEDGE BASE LOADING
+# SECTION 1: CLASSIFICATION AND KNOWLEDGE BASE
 # ═══════════════════════════════════════════════════════════════════════════
-
-# Load email/order data from JSON file
-DATA_FILE = Path(__file__).parent / "starter_data.json"
-
-# Knowledge base directory - where the PDF files live (in parent directory)
-KNOWLEDGE_BASE_DIR = Path(__file__).parent.parent / "knowledge_base_pdfs"
-
-def load_data():
-    """Load emails and orders from JSON file"""
-    try:
-        with open(DATA_FILE, 'r') as f:
-            data = json.load(f)
-            return data.get('emails', []), data.get('orders', [])
-    except FileNotFoundError:
-        print(f"Warning: Data file not found at {DATA_FILE}", file=sys.stderr)
-        return [], []
-    except json.JSONDecodeError as e:
-        print(f"Error parsing JSON file: {e}", file=sys.stderr)
-        return [], []
-
-EMAILS, ORDERS = load_data()
-print(f"Loaded {len(EMAILS)} emails and {len(ORDERS)} orders from {DATA_FILE.name}", file=sys.stderr)
-
 
 # ─── Classification keywords ─────────────────────────────────────────────
 # The server owns classification logic — the agent should NOT duplicate this.
@@ -82,22 +56,11 @@ CATEGORY_KEYWORDS = {
             "charging", "screen", "power", "restart", "reboot"
         ],
         "description": "Hardware problems, device malfunctions, and technical troubleshooting"
-    },
-    "shipping_inquiry": {
-        "keywords": [
-            "shipping", "delivery", "tracking", "ship", "arrive", "eta",
-            "where is my", "transit", "carrier"
-        ],
-        "description": "Shipping status, delivery tracking, and logistics questions"
-    },
-    "returns_refunds": {
-        "keywords": [
-            "return", "refund", "exchange", "money back", "warranty",
-            "replacement", "defective"
-        ],
-        "description": "Return policies, refund requests, exchanges, and warranty claims"
     }
 }
+
+# Knowledge base directory - where the PDF files live (in parent directory)
+KNOWLEDGE_BASE_DIR = Path(__file__).parent.parent / "knowledge_base_pdfs"
 
 
 # ─── Knowledge base setup (ChromaDB vector store) ────────────────────────
@@ -204,8 +167,7 @@ async def list_tools() -> list[Tool]:
                 "and a recommended prompt template for generating responses. "
                 "ALWAYS call this tool first for any customer query to determine "
                 "the appropriate handling workflow. "
-                "Categories: account_security, device_troubleshooting, "
-                "shipping_inquiry, returns_refunds, general_inquiry."
+                "Categories: account_security, device_troubleshooting, general_inquiry."
             ),
             inputSchema={
                 "type": "object",
@@ -241,55 +203,6 @@ async def list_tools() -> list[Tool]:
                     }
                 },
                 "required": ["query"]
-            }
-        ),
-        Tool(
-            name="search_emails",
-            description=(
-                "Search customer support email history. Use when the query mentions "
-                "emails, prior conversations, support history, or contains an email "
-                "address. Also useful for getting context about a customer's ongoing issues."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Search term: email address, keywords, order ID, or status"
-                    }
-                },
-                "required": ["query"]
-            }
-        ),
-        Tool(
-            name="search_orders",
-            description=(
-                "Search customer order records. Use when the query mentions orders, "
-                "shipping, delivery, tracking, or contains an order ID (e.g. ORD-1003). "
-                "Returns order details including status, tracking info, and product info."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Search term: order ID, email address, product name, or status"
-                    }
-                },
-                "required": ["query"]
-            }
-        ),
-        Tool(
-            name="list_capabilities",
-            description=(
-                "Returns a structured summary of all server capabilities, including "
-                "available tools, supported categories, and knowledge base status. "
-                "Useful for the agent to understand what the server can do at startup."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {},
-                "required": []
             }
         )
     ]
@@ -331,16 +244,6 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 "You are helping troubleshoot a device issue. "
                 "Walk through diagnostic steps systematically. "
                 "Start simple (restart, check power) before suggesting repairs."
-            ),
-            "shipping_inquiry": (
-                "You are helping with a shipping question. "
-                "Provide specific tracking info if available. "
-                "Set clear expectations about delivery timelines."
-            ),
-            "returns_refunds": (
-                "You are helping with a return or refund request. "
-                "Explain the policy clearly. Mention any deadlines or conditions. "
-                "Be empathetic about the customer's experience."
             ),
             "general_inquiry": (
                 "You are helping with a general support question. "
@@ -400,78 +303,6 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             "query": query
         }
         return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-    # ── search_emails ─────────────────────────────────────────────────────
-    elif name == "search_emails":
-        query = arguments.get("query", "").lower()
-
-        results = []
-        for email in EMAILS:
-            if (query in email["customer_email"].lower() or
-                query in email["subject"].lower() or
-                query in email["body"].lower() or
-                query in email.get("status", "").lower()):
-                results.append(email)
-
-        if results:
-            formatted = f"Found {len(results)} email(s):\n\n"
-            for email in results:
-                formatted += f"ID: {email['id']}\n"
-                formatted += f"From: {email['customer_email']}\n"
-                formatted += f"Subject: {email['subject']}\n"
-                formatted += f"Date: {email['date']}\n"
-                formatted += f"Status: {email['status']}\n"
-                formatted += f"Body: {email['body']}\n"
-                formatted += "-" * 50 + "\n\n"
-            return [TextContent(type="text", text=formatted)]
-        else:
-            return [TextContent(type="text", text=f"No emails found matching: {query}")]
-
-    # ── search_orders ─────────────────────────────────────────────────────
-    elif name == "search_orders":
-        query = arguments.get("query", "").lower()
-
-        results = []
-        for order in ORDERS:
-            if (query in order["order_id"].lower() or
-                query in order["customer_email"].lower() or
-                query in order["product"].lower() or
-                query in order["status"].lower()):
-                results.append(order)
-
-        if results:
-            formatted = f"Found {len(results)} order(s):\n\n"
-            for order in results:
-                formatted += f"Order ID: {order['order_id']}\n"
-                formatted += f"Customer: {order['customer_email']}\n"
-                formatted += f"Product: {order['product']}\n"
-                formatted += f"Price: {order['price']}\n"
-                formatted += f"Order Date: {order['order_date']}\n"
-                formatted += f"Status: {order['status']}\n"
-                formatted += f"Tracking: {order['tracking']}\n"
-                formatted += "-" * 50 + "\n\n"
-            return [TextContent(type="text", text=formatted)]
-        else:
-            return [TextContent(type="text", text=f"No orders found matching: {query}")]
-
-    # ── list_capabilities ─────────────────────────────────────────────────
-    elif name == "list_capabilities":
-        capabilities = {
-            "server_name": "omnitech-support-starter",
-            "tools": [
-                {"name": "classify_query", "purpose": "Classify queries into support categories"},
-                {"name": "search_knowledge", "purpose": "Semantic search over product documentation PDFs"},
-                {"name": "search_emails", "purpose": "Search customer email history"},
-                {"name": "search_orders", "purpose": "Search customer order records"},
-                {"name": "list_capabilities", "purpose": "Describe server capabilities"}
-            ],
-            "categories": list(CATEGORY_KEYWORDS.keys()) + ["general_inquiry"],
-            "knowledge_base": {
-                "documents_loaded": COLLECTION.count(),
-                "source_directory": str(KNOWLEDGE_BASE_DIR)
-            }
-        }
-        return [TextContent(type="text", text=json.dumps(capabilities, indent=2))]
 
     else:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]

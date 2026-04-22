@@ -147,10 +147,10 @@
         <div class="description">
             <strong>Educational Design — MCP Best Practices</strong><br>
             The starter version demonstrates MCP best practices: server owns all data and intelligence, agent acts as a pure orchestrator.
-            Files: gradio_app_starter.py, rag_agent_starter.py, mcp_server_starter.py, starter_data.json
+            Files: gradio_app_starter.py, rag_agent_starter.py, mcp_server_starter.py
         </div>
         <div class="chart-container">
-            <svg width="800" height="580" viewBox="0 0 800 580">
+            <svg width="800" height="500" viewBox="0 0 800 500">
                 <!-- User Interface Layer -->
                 <rect x="300" y="20" width="200" height="60" fill="#e3f2fd" stroke="#1976d2" stroke-width="2" rx="5"/>
                 <text x="400" y="45" text-anchor="middle" font-size="14" font-weight="bold">Gradio Web UI</text>
@@ -167,46 +167,23 @@
                 <text x="590" y="185" text-anchor="middle" font-size="11">Llama 3.1 8B</text>
 
                 <!-- MCP Server (large box containing ChromaDB and tools) -->
-                <rect x="100" y="270" width="600" height="280" fill="#fef2f2" stroke="#c2185b" stroke-width="3" rx="8"/>
+                <rect x="150" y="270" width="500" height="200" fill="#fef2f2" stroke="#c2185b" stroke-width="3" rx="8"/>
                 <text x="400" y="295" text-anchor="middle" font-size="16" font-weight="bold" fill="#c2185b">MCP Server — mcp_server_starter.py</text>
-                <text x="400" y="315" text-anchor="middle" font-size="11" fill="#666">Owns all data and intelligence (5 tools)</text>
+                <text x="400" y="315" text-anchor="middle" font-size="11" fill="#666">Owns all data and intelligence (2 tools)</text>
 
                 <!-- Tools inside MCP Server -->
-                <rect x="130" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
-                <text x="190" y="355" text-anchor="middle" font-size="11" font-weight="bold">classify_query</text>
-                <text x="190" y="370" text-anchor="middle" font-size="9">Keyword Routing</text>
+                <rect x="180" y="335" width="150" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="255" y="355" text-anchor="middle" font-size="12" font-weight="bold">classify_query</text>
+                <text x="255" y="370" text-anchor="middle" font-size="9">Keyword Routing + Templates</text>
 
-                <rect x="270" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
-                <text x="330" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_knowledge</text>
-                <text x="330" y="370" text-anchor="middle" font-size="9">Semantic Search</text>
-
-                <rect x="410" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
-                <text x="470" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_emails</text>
-                <text x="470" y="370" text-anchor="middle" font-size="9">Email Lookup</text>
-
-                <rect x="550" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
-                <text x="610" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_orders</text>
-                <text x="610" y="370" text-anchor="middle" font-size="9">Order Lookup</text>
+                <rect x="370" y="335" width="150" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="445" y="355" text-anchor="middle" font-size="12" font-weight="bold">search_knowledge</text>
+                <text x="445" y="370" text-anchor="middle" font-size="9">Semantic Search (ChromaDB)</text>
 
                 <!-- ChromaDB inside MCP Server -->
-                <rect x="150" y="420" width="160" height="55" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2" rx="5"/>
-                <text x="230" y="445" text-anchor="middle" font-size="13" font-weight="bold">ChromaDB</text>
-                <text x="230" y="462" text-anchor="middle" font-size="10">4 PDFs Indexed</text>
-
-                <!-- Data file inside MCP Server -->
-                <rect x="370" y="420" width="160" height="55" fill="#e0f2f1" stroke="#00796b" stroke-width="2" rx="5"/>
-                <text x="450" y="445" text-anchor="middle" font-size="13" font-weight="bold">starter_data.json</text>
-                <text x="450" y="462" text-anchor="middle" font-size="10">Emails & Orders</text>
-
-                <!-- list_capabilities tool -->
-                <rect x="570" y="420" width="110" height="55" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
-                <text x="625" y="440" text-anchor="middle" font-size="10" font-weight="bold">list_capabilities</text>
-                <text x="625" y="455" text-anchor="middle" font-size="9">Self-Description</text>
-                <text x="625" y="468" text-anchor="middle" font-size="9">for Agent</text>
-
-                <!-- PDF Source -->
-                <rect x="130" y="505" width="200" height="35" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5" rx="5"/>
-                <text x="230" y="528" text-anchor="middle" font-size="10">../knowledge_base_pdfs/ (4 PDFs)</text>
+                <rect x="280" y="405" width="240" height="50" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2" rx="5"/>
+                <text x="400" y="428" text-anchor="middle" font-size="13" font-weight="bold">ChromaDB — 4 PDFs Indexed</text>
+                <text x="400" y="445" text-anchor="middle" font-size="10">from ../knowledge_base_pdfs/</text>
 
                 <!-- Arrows -->
                 <line x1="400" y1="80" x2="250" y2="140" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
@@ -218,8 +195,6 @@
                 <line x1="250" y1="200" x2="400" y2="270" stroke="#3b82f6" stroke-width="2.5" marker-end="url(#arrowhead)"/>
                 <text x="280" y="245" font-size="11" fill="#3b82f6" font-weight="bold">MCP Tool Calls</text>
                 <text x="280" y="258" font-size="9" fill="#3b82f6">(stdio / JSON-RPC)</text>
-
-                <line x1="230" y1="475" x2="230" y2="505" stroke="#666" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
                 <!-- Arrow marker definition -->
                 <defs>
@@ -663,7 +638,7 @@
     <div class="diagram-section" id="diagram-8">
         <h2>8. Feature Evolution: Starter to Full</h2>
         <div class="description">
-            <strong>Growth from ~500 to ~900 Lines of Code</strong><br>
+            <strong>Growth from ~350 to ~900 Lines of Code</strong><br>
             Visual comparison of features added from starter to full version.
         </div>
         <div class="chart-container">
@@ -671,14 +646,14 @@
                 <!-- Starter Version -->
                 <rect x="50" y="100" width="200" height="80" fill="#c5e1a5" stroke="#558b2f" stroke-width="3" rx="8"/>
                 <text x="150" y="130" text-anchor="middle" font-size="18" font-weight="bold">STARTER VERSION</text>
-                <text x="150" y="155" text-anchor="middle" font-size="14">~500 lines of code</text>
+                <text x="150" y="155" text-anchor="middle" font-size="14">~350 lines of code</text>
 
                 <rect x="50" y="220" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
                 <text x="95" y="240" text-anchor="middle" font-size="11" font-weight="bold">1 Chat Tab</text>
                 <text x="95" y="257" text-anchor="middle" font-size="9">Single UI</text>
 
                 <rect x="160" y="220" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
-                <text x="205" y="240" text-anchor="middle" font-size="11" font-weight="bold">5 Tools</text>
+                <text x="205" y="240" text-anchor="middle" font-size="11" font-weight="bold">2 Tools</text>
                 <text x="205" y="257" text-anchor="middle" font-size="9">MCP Best Practices</text>
 
                 <rect x="50" y="290" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
@@ -723,7 +698,7 @@
                 <text x="355" y="240" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+4 Tabs</text>
 
                 <line x1="250" y1="245" x2="680" y2="245" stroke="#666" stroke-width="2" marker-end="url(#arrowhead8)" stroke-dasharray="8,4"/>
-                <text x="465" y="235" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+5 Tools</text>
+                <text x="465" y="235" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+8 Tools</text>
 
                 <line x1="140" y1="315" x2="570" y2="315" stroke="#666" stroke-width="2" marker-end="url(#arrowhead8)" stroke-dasharray="8,4"/>
                 <text x="355" y="310" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+Agent-Side Classifier</text>
@@ -734,7 +709,7 @@
                 <!-- Central Evolution Label -->
                 <rect x="350" y="400" width="200" height="60" fill="#fff3e0" stroke="#f57c00" stroke-width="2" rx="8"/>
                 <text x="450" y="425" text-anchor="middle" font-size="14" font-weight="bold">Evolution Path</text>
-                <text x="450" y="445" text-anchor="middle" font-size="11">~2x Code, Production Features</text>
+                <text x="450" y="445" text-anchor="middle" font-size="11">~3x Code, Production Features</text>
 
                 <defs>
                     <marker id="arrowhead8" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">

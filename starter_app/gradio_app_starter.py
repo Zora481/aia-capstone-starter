@@ -6,7 +6,7 @@ Starter OmniTech Support Chatbot - Gradio Interface
 This is the starter version chatbot interface that demonstrates:
 - Clean Gradio UI with just a chat interface
 - RAG (knowledge base search) via MCP server
-- MCP tool calling for classification, knowledge search, emails/orders
+- MCP tool calling for classification and knowledge search
 
 The agent acts as an orchestrator — all data operations go through the MCP server.
 """
@@ -34,14 +34,13 @@ else:
 # CHAT FUNCTIONS
 # ═══════════════════════════════════════════════════════════════════════════
 
-async def send_message(message: str, history: list, customer_email: str) -> tuple:
+async def send_message(message: str, history: list) -> tuple:
     """
     Handle user messages and return bot response.
 
     Args:
         message: The user's message
         history: Chat history (list of message dicts with 'role' and 'content')
-        customer_email: The current customer's email address
 
     Returns:
         Tuple of (empty string, updated history) for Gradio
@@ -117,27 +116,13 @@ def create_ui():
             ### Welcome! I can help with:
             - Account security and password issues
             - Device troubleshooting
-            - Shipping and delivery questions
-            - Returns and refund policies
-            - Order status and tracking
+            - General product questions
             """
         )
 
-        # Customer selector and controls
+        # Clear button
         with gr.Row():
-            with gr.Column(scale=4):
-                customer_email = gr.Dropdown(
-                    label="Current Customer",
-                    choices=[
-                        "john.smith@email.com",
-                        "sarah.jones@email.com",
-                        "mike.chen@email.com",
-                        "guest@example.com"
-                    ],
-                    value="john.smith@email.com",
-                    container=True
-                )
-            with gr.Column(scale=1):
+            with gr.Column():
                 clear_btn = gr.Button("Clear Chat", size="sm")
 
         # Chat interface (reduced height)
@@ -160,10 +145,9 @@ def create_ui():
         gr.Examples(
             examples=[
                 "How do I reset my password?",
-                "What's the status of order ORD-1003?",
-                "Show me emails from john.smith@email.com",
                 "My device won't turn on, what should I do?",
                 "What is your return policy?",
+                "Tell me about OmniTech products",
             ],
             inputs=msg,
             label="Example Questions"
@@ -172,13 +156,13 @@ def create_ui():
         # Event handlers
         msg.submit(
             send_message,
-            inputs=[msg, chatbot, customer_email],
+            inputs=[msg, chatbot],
             outputs=[msg, chatbot]
         )
 
         submit_btn.click(
             send_message,
-            inputs=[msg, chatbot, customer_email],
+            inputs=[msg, chatbot],
             outputs=[msg, chatbot]
         )
 
@@ -215,7 +199,7 @@ if __name__ == "__main__":
     print("Starting OmniTech Support Chat (Starter Version)")
     print("="*60)
     print("\nFeatures:")
-    print("  * MCP Server: Classification, knowledge search, emails, orders")
+    print("  * MCP Server: Classification and knowledge search")
     print("  * Agent: Orchestrator pattern — discovers and calls MCP tools")
     print("  * Clean, simple interface")
     print("\n" + "="*60 + "\n")

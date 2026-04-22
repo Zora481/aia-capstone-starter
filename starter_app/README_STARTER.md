@@ -7,7 +7,7 @@ This directory contains the **starter version** of the OmniTech support system. 
 | Feature | Full Solution | Starter Version |
 |---------|--------------|-----------------|
 | **Complexity** | Production-ready, full-featured | Educational, focused on MCP patterns |
-| **MCP Server** | Classification, KB, SQLite, tickets | Classification, KB, JSON email/orders |
+| **MCP Server** | Classification, KB, SQLite, tickets, email/order lookup | Classification + KB search (2 tools) |
 | **Agent Role** | Orchestrator + security + metrics | Pure orchestrator (MCP best practices) |
 | **UI Tabs** | Chat + 4 debug tabs | Chat only |
 | **State Mgmt** | Complex state tracking | Simple chat history |
@@ -16,7 +16,7 @@ This directory contains the **starter version** of the OmniTech support system. 
 
 ## MCP Best Practices Demonstrated
 
-1. **Server Owns Data & Intelligence** — Classification, knowledge base search, and data lookup all live in the MCP server. The agent never touches ChromaDB or classification keywords directly.
+1. **Server Owns Data & Intelligence** — Classification and knowledge base search live in the MCP server. The agent never touches ChromaDB or classification keywords directly.
 
 2. **Tool Discovery** — The agent calls `list_tools()` at startup to learn what the server can do. No hardcoded knowledge of the server's internals.
 
@@ -29,10 +29,9 @@ This directory contains the **starter version** of the OmniTech support system. 
 ## Files Included
 
 ```
-mcp_server_starter.py         # MCP server — owns classification, KB, email/order data
+mcp_server_starter.py         # MCP server — owns classification and KB search
 rag_agent_starter.py          # RAG agent — orchestrator that discovers and calls tools
 gradio_app_starter.py         # Clean chat-only Gradio interface
-starter_data.json             # Sample emails and orders data
 gradio_starter_styles.css     # External CSS for clean styling
 README_STARTER.md             # This file
 SETUP.md                      # Setup documentation
@@ -69,22 +68,18 @@ Then open http://localhost:7860 in your browser!
 
 ### MCP Server (`mcp_server_starter.py`)
 
-**What it does:** Owns all data and intelligence — classification, knowledge search, email/order lookup.
+**What it does:** Owns all data and intelligence — classification and knowledge search.
 
 **MCP Best Practices:**
 - Loads and indexes PDFs into ChromaDB internally (the agent never touches the vector store)
-- Exposes 5 tools with rich descriptions:
+- Exposes 2 tools with rich descriptions:
   - `classify_query` — categorizes queries and returns a prompt template
   - `search_knowledge` — semantic search over PDF documentation
-  - `search_emails` — search customer email history
-  - `search_orders` — search customer order records
-  - `list_capabilities` — describes server capabilities for agent startup
 
 **Key Design Principle:** The server is self-contained. If you swap the agent for a different one, the same MCP server works without changes.
 
 **Data:**
 - Product knowledge: 4 PDF docs loaded into ChromaDB from `../knowledge_base_pdfs/`
-- Customer data: `starter_data.json` (4 emails and 4 orders)
 
 ### RAG Agent (`rag_agent_starter.py`)
 
@@ -94,7 +89,7 @@ Then open http://localhost:7860 in your browser!
 - **Tool Discovery:** Calls `list_tools()` at startup, caches tool names and descriptions
 - **No Hardcoded Logic:** Delegates classification to `classify_query` tool instead of maintaining local keyword lists
 - **Tool Summary in Prompts:** Includes `get_tool_summary()` in every LLM prompt so the model knows what tools were used
-- **Structured Workflow:** Classify → Search Knowledge → Enrich → Build Prompt → Generate Response
+- **Structured Workflow:** Classify → Search Knowledge → Build Prompt → Generate Response
 
 **Try running it standalone:**
 ```bash
@@ -105,9 +100,8 @@ python3 rag_agent_starter.py
 **The orchestrator workflow in `query()`:**
 1. Call `classify_query` on the MCP server → get category + prompt template
 2. Call `search_knowledge` on the MCP server → get relevant documentation
-3. Optionally call `search_emails` / `search_orders` → enrich with customer data
-4. Build augmented prompt using server-provided template + tool summary
-5. Send to HF LLM → parse and return response
+3. Build augmented prompt using server-provided template + tool summary
+4. Send to HF LLM → parse and return response
 
 ### Gradio App (`gradio_app_starter.py`)
 
@@ -115,17 +109,15 @@ python3 rag_agent_starter.py
 
 **Features:**
 - Simple chatbot UI with professional branding
-- Customer email selector (dropdown to switch between users)
 - Calls `agent.query()` for each message
 - Maintains chat history
 - Loads CSS from external file (`gradio_starter_styles.css`)
 
 **Example queries to try:**
 - "How do I reset my password?" (→ classify_query → account_security → search_knowledge)
-- "What's the status of order ORD-1003?" (→ classify_query → search_orders)
-- "Show me emails from john.smith@email.com" (→ classify_query → search_emails)
 - "My device won't turn on" (→ classify_query → device_troubleshooting → search_knowledge)
-- "What is your return policy?" (→ classify_query → returns_refunds → search_knowledge)
+- "What is your return policy?" (→ classify_query → general_inquiry → search_knowledge)
+- "Tell me about OmniTech products" (→ classify_query → general_inquiry → search_knowledge)
 
 ## How It All Works Together
 
@@ -153,8 +145,7 @@ python3 rag_agent_starter.py
 │  1. Discover tools ──────────────────────┐                  │
 │  2. Classify via server ─────────────────┤                  │
 │  3. Search knowledge via server ─────────┤                  │
-│  4. Enrich with email/order data ────────┤                  │
-│  5. Build prompt + call LLM              │                  │
+│  4. Build prompt + call LLM              │                  │
 │                                           │                  │
 │  (Agent has NO local data or KB)         │                  │
 └──────────────────────────────────────────┼──────────────────┘
@@ -170,26 +161,16 @@ python3 rag_agent_starter.py
                          │                                     │
                          │  • search_knowledge                 │
                          │    (ChromaDB over 4 PDF docs)       │
-                         │                                     │
-                         │  • search_emails                    │
-                         │    (from starter_data.json)         │
-                         │                                     │
-                         │  • search_orders                    │
-                         │    (from starter_data.json)         │
-                         │                                     │
-                         │  • list_capabilities                │
-                         │    (self-description for agent)     │
                          └─────────────────────────────────────┘
 ```
 
 ## Learning Path
 
 ### Step 1: Understand the MCP Server
-1. Open `starter_data.json` to see the sample emails and orders
-2. Open `mcp_server_starter.py`
-3. See how `list_tools()` defines tools with **rich descriptions**
-4. See how `classify_query` returns a category AND a prompt template
-5. See how `search_knowledge` does semantic search and returns structured JSON
+1. Open `mcp_server_starter.py`
+2. See how `list_tools()` defines tools with **rich descriptions**
+3. See how `classify_query` returns a category AND a prompt template
+4. See how `search_knowledge` does semantic search and returns structured JSON
 
 ### Step 2: Understand the Agent (Orchestrator)
 1. Open `rag_agent_starter.py`
@@ -206,7 +187,6 @@ python3 rag_agent_starter.py
 
 ### Step 4: Experiment!
 - Add a new PDF to `../knowledge_base_pdfs/` and restart — the server picks it up
-- Add a new email or order to `starter_data.json`
 - Add a new tool to the MCP server and see the agent discover it
 - Modify the `classify_query` categories on the server side
 - Customize the look by editing `gradio_starter_styles.css`
@@ -215,7 +195,7 @@ python3 rag_agent_starter.py
 
 **Q: Where is the data stored?**
 A:
-- ALL data lives in the MCP server: PDFs indexed in ChromaDB, emails/orders in `starter_data.json`
+- ALL data lives in the MCP server: PDFs indexed in ChromaDB
 - The agent has NO local data — it gets everything through MCP tool calls
 - This is the MCP best practice: server owns data, agent orchestrates
 
@@ -226,13 +206,10 @@ A: MCP best practice says the server should own intelligence about its domain. I
 A: Run `python3 rag_agent_starter.py` directly — verbose mode shows every MCP tool call, arguments, and results.
 
 **Q: How is this different from the full solution?**
-A: The full solution adds developer mode, metrics, security monitoring, ticket creation, SQLite, and more. This starter version focuses on demonstrating clean MCP patterns.
+A: The full solution adds email/order lookup, developer mode, metrics, security monitoring, ticket creation, SQLite, and more. This starter version focuses on demonstrating clean MCP patterns with just two tools.
 
 **Q: Can I deploy this?**
 A: This is for learning! Use the full solution files for actual deployment.
-
-**Q: How do I add more emails or orders?**
-A: Edit `starter_data.json` — it's a simple JSON file.
 
 **Q: How do I add a new tool?**
 A: Add it to `list_tools()` and `call_tool()` in `mcp_server_starter.py`. The agent will discover it automatically at the next startup.
@@ -247,6 +224,7 @@ Once you understand these starter examples:
    - `extra/gradio_app_solution.txt`
 
 2. **Explore the differences:**
+   - See how email/order lookup tools are added
    - See how metrics and security are added
    - Understand the developer mode features
    - Learn about SQLite integration
@@ -283,8 +261,8 @@ pip install chromadb
 ## Summary
 
 This starter version demonstrates MCP best practices:
-- **Server owns data**: Classification, vector store, email/order search all in the server
+- **Server owns data**: Classification and vector store live in the server
 - **Agent is an orchestrator**: Discovers tools, calls them, assembles context, prompts LLM
 - **Rich tool descriptions**: Drive routing decisions without hardcoded logic
 - **Tool transparency**: LLM prompt includes what tools were available
-- ~500 lines of well-commented code showing the correct MCP architecture
+- ~350 lines of well-commented code showing the correct MCP architecture
