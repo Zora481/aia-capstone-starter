@@ -133,7 +133,7 @@
 <body>
     <div class="header">
         <h1>OmniTech Support System</h1>
-        <p>Architecture Diagrams - Minimal to Full-Featured</p>
+        <p>Architecture Diagrams - Starter to Full-Featured</p>
     </div>
 
     <div class="diagram-nav">
@@ -141,55 +141,85 @@
         <div class="nav-buttons" id="navButtons"></div>
     </div>
 
-    <!-- Diagram 1: Minimal Architecture -->
+    <!-- Diagram 1: Starter Architecture -->
     <div class="diagram-section" id="diagram-1">
-        <h2>1. Minimal Version - System Architecture</h2>
+        <h2>1. Starter Version - System Architecture</h2>
         <div class="description">
-            <strong>Simple, Educational Design</strong><br>
-            The minimal version demonstrates core RAG and MCP concepts with a clean, straightforward architecture.
-            Files: gradio_app_minimal.py, rag_agent_minimal.py, mcp_server_minimal.py, minimal_data.json
+            <strong>Educational Design — MCP Best Practices</strong><br>
+            The starter version demonstrates MCP best practices: server owns all data and intelligence, agent acts as a pure orchestrator.
+            Files: gradio_app_starter.py, rag_agent_starter.py, mcp_server_starter.py, starter_data.json
         </div>
         <div class="chart-container">
-            <svg width="800" height="500" viewBox="0 0 800 500">
+            <svg width="800" height="580" viewBox="0 0 800 580">
                 <!-- User Interface Layer -->
                 <rect x="300" y="20" width="200" height="60" fill="#e3f2fd" stroke="#1976d2" stroke-width="2" rx="5"/>
                 <text x="400" y="45" text-anchor="middle" font-size="14" font-weight="bold">Gradio Web UI</text>
-                <text x="400" y="65" text-anchor="middle" font-size="11">gradio_app_minimal.py</text>
+                <text x="400" y="65" text-anchor="middle" font-size="11">gradio_app_starter.py</text>
 
                 <!-- Agent Layer -->
-                <rect x="150" y="150" width="150" height="60" fill="#fff3e0" stroke="#f57c00" stroke-width="2" rx="5"/>
-                <text x="225" y="175" text-anchor="middle" font-size="14" font-weight="bold">RAG Agent</text>
-                <text x="225" y="195" text-anchor="middle" font-size="11">rag_agent_minimal.py</text>
+                <rect x="150" y="140" width="200" height="60" fill="#fff3e0" stroke="#f57c00" stroke-width="2" rx="5"/>
+                <text x="250" y="165" text-anchor="middle" font-size="14" font-weight="bold">RAG Agent (Orchestrator)</text>
+                <text x="250" y="185" text-anchor="middle" font-size="11">rag_agent_starter.py</text>
 
-                <rect x="350" y="150" width="150" height="60" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2" rx="5"/>
-                <text x="425" y="175" text-anchor="middle" font-size="14" font-weight="bold">ChromaDB</text>
-                <text x="425" y="195" text-anchor="middle" font-size="11">Vector Database</text>
+                <!-- HuggingFace LLM -->
+                <rect x="500" y="140" width="180" height="60" fill="#e8f5e9" stroke="#388e3c" stroke-width="2" rx="5"/>
+                <text x="590" y="165" text-anchor="middle" font-size="14" font-weight="bold">HuggingFace LLM</text>
+                <text x="590" y="185" text-anchor="middle" font-size="11">Llama 3.1 8B</text>
 
-                <rect x="550" y="150" width="150" height="60" fill="#e8f5e9" stroke="#388e3c" stroke-width="2" rx="5"/>
-                <text x="625" y="175" text-anchor="middle" font-size="14" font-weight="bold">HuggingFace LLM</text>
-                <text x="625" y="195" text-anchor="middle" font-size="11">Llama 3.1 8B</text>
+                <!-- MCP Server (large box containing ChromaDB and tools) -->
+                <rect x="100" y="270" width="600" height="280" fill="#fef2f2" stroke="#c2185b" stroke-width="3" rx="8"/>
+                <text x="400" y="295" text-anchor="middle" font-size="16" font-weight="bold" fill="#c2185b">MCP Server — mcp_server_starter.py</text>
+                <text x="400" y="315" text-anchor="middle" font-size="11" fill="#666">Owns all data and intelligence (5 tools)</text>
 
-                <!-- MCP Layer -->
-                <rect x="300" y="280" width="200" height="60" fill="#fce4ec" stroke="#c2185b" stroke-width="2" rx="5"/>
-                <text x="400" y="305" text-anchor="middle" font-size="14" font-weight="bold">MCP Server</text>
-                <text x="400" y="325" text-anchor="middle" font-size="11">mcp_server_minimal.py</text>
+                <!-- Tools inside MCP Server -->
+                <rect x="130" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="190" y="355" text-anchor="middle" font-size="11" font-weight="bold">classify_query</text>
+                <text x="190" y="370" text-anchor="middle" font-size="9">Keyword Routing</text>
 
-                <!-- Data Layer -->
-                <rect x="300" y="410" width="200" height="60" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2" rx="5"/>
-                <text x="400" y="435" text-anchor="middle" font-size="14" font-weight="bold">minimal_data.json</text>
-                <text x="400" y="455" text-anchor="middle" font-size="11">Emails & Orders</text>
+                <rect x="270" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="330" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_knowledge</text>
+                <text x="330" y="370" text-anchor="middle" font-size="9">Semantic Search</text>
+
+                <rect x="410" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="470" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_emails</text>
+                <text x="470" y="370" text-anchor="middle" font-size="9">Email Lookup</text>
+
+                <rect x="550" y="335" width="120" height="45" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="610" y="355" text-anchor="middle" font-size="11" font-weight="bold">search_orders</text>
+                <text x="610" y="370" text-anchor="middle" font-size="9">Order Lookup</text>
+
+                <!-- ChromaDB inside MCP Server -->
+                <rect x="150" y="420" width="160" height="55" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2" rx="5"/>
+                <text x="230" y="445" text-anchor="middle" font-size="13" font-weight="bold">ChromaDB</text>
+                <text x="230" y="462" text-anchor="middle" font-size="10">4 PDFs Indexed</text>
+
+                <!-- Data file inside MCP Server -->
+                <rect x="370" y="420" width="160" height="55" fill="#e0f2f1" stroke="#00796b" stroke-width="2" rx="5"/>
+                <text x="450" y="445" text-anchor="middle" font-size="13" font-weight="bold">starter_data.json</text>
+                <text x="450" y="462" text-anchor="middle" font-size="10">Emails & Orders</text>
+
+                <!-- list_capabilities tool -->
+                <rect x="570" y="420" width="110" height="55" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5" rx="5"/>
+                <text x="625" y="440" text-anchor="middle" font-size="10" font-weight="bold">list_capabilities</text>
+                <text x="625" y="455" text-anchor="middle" font-size="9">Self-Description</text>
+                <text x="625" y="468" text-anchor="middle" font-size="9">for Agent</text>
+
+                <!-- PDF Source -->
+                <rect x="130" y="505" width="200" height="35" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5" rx="5"/>
+                <text x="230" y="528" text-anchor="middle" font-size="10">../knowledge_base_pdfs/ (4 PDFs)</text>
 
                 <!-- Arrows -->
-                <line x1="400" y1="80" x2="225" y2="150" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
-                <line x1="400" y1="80" x2="425" y2="150" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
-                <line x1="400" y1="80" x2="625" y2="150" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
-                <line x1="225" y1="210" x2="400" y2="280" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
-                <line x1="400" y1="340" x2="400" y2="410" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <line x1="400" y1="80" x2="250" y2="140" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="280" y="110" font-size="10" fill="#666">User Query</text>
 
-                <!-- Arrow labels -->
-                <text x="280" y="120" font-size="10" fill="#666">User Query</text>
-                <text x="420" y="250" font-size="10" fill="#666">Tool Calls</text>
-                <text x="420" y="380" font-size="10" fill="#666">Read Data</text>
+                <line x1="350" y1="170" x2="500" y2="170" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="425" y="163" font-size="10" fill="#666">LLM Call</text>
+
+                <line x1="250" y1="200" x2="400" y2="270" stroke="#3b82f6" stroke-width="2.5" marker-end="url(#arrowhead)"/>
+                <text x="280" y="245" font-size="11" fill="#3b82f6" font-weight="bold">MCP Tool Calls</text>
+                <text x="280" y="258" font-size="9" fill="#3b82f6">(stdio / JSON-RPC)</text>
+
+                <line x1="230" y1="475" x2="230" y2="505" stroke="#666" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
                 <!-- Arrow marker definition -->
                 <defs>
@@ -206,7 +236,7 @@
         <h2>2. Full Version - Production Architecture</h2>
         <div class="description">
             <strong>Production-Ready System</strong><br>
-            The full version adds 5-tab UI, classification workflows, metrics tracking, and a complete database layer.
+            The full version adds 5-tab UI, agent-side classification, metrics tracking, SQLite database, and ticket management.
         </div>
         <div class="chart-container">
             <svg width="900" height="600" viewBox="0 0 900 600">
@@ -428,10 +458,11 @@
 
     <!-- Diagram 5: Classification -->
     <div class="diagram-section" id="diagram-5">
-        <h2>5. Classification Workflow (Full Version Only)</h2>
+        <h2>5. Classification Workflow</h2>
         <div class="description">
-            <strong>4-Step Intelligent Query Routing</strong><br>
-            Categories: account_security, device_troubleshooting, shipping_inquiry, returns_refunds, general_support
+            <strong>Intelligent Query Routing (Both Versions)</strong><br>
+            The MCP server classifies queries into categories: account_security, device_troubleshooting, shipping_inquiry, returns_refunds, general_support.
+            In the starter version, classification is handled by the MCP server's classify_query tool. The full version adds a 4-step classifier in the agent.
         </div>
         <div class="chart-container">
             <svg width="800" height="500" viewBox="0 0 800 500">
@@ -630,33 +661,33 @@
 
     <!-- Diagram 8: Comparison -->
     <div class="diagram-section" id="diagram-8">
-        <h2>8. Feature Evolution: Minimal to Full</h2>
+        <h2>8. Feature Evolution: Starter to Full</h2>
         <div class="description">
-            <strong>Growth from 450 to 900 Lines of Code</strong><br>
-            Visual comparison of features added from minimal to full version.
+            <strong>Growth from ~500 to ~900 Lines of Code</strong><br>
+            Visual comparison of features added from starter to full version.
         </div>
         <div class="chart-container">
             <svg width="900" height="500" viewBox="0 0 900 500">
-                <!-- Minimal Version -->
+                <!-- Starter Version -->
                 <rect x="50" y="100" width="200" height="80" fill="#c5e1a5" stroke="#558b2f" stroke-width="3" rx="8"/>
-                <text x="150" y="130" text-anchor="middle" font-size="18" font-weight="bold">MINIMAL VERSION</text>
-                <text x="150" y="155" text-anchor="middle" font-size="14">~450 lines of code</text>
+                <text x="150" y="130" text-anchor="middle" font-size="18" font-weight="bold">STARTER VERSION</text>
+                <text x="150" y="155" text-anchor="middle" font-size="14">~500 lines of code</text>
 
                 <rect x="50" y="220" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
                 <text x="95" y="240" text-anchor="middle" font-size="11" font-weight="bold">1 Chat Tab</text>
                 <text x="95" y="257" text-anchor="middle" font-size="9">Single UI</text>
 
                 <rect x="160" y="220" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
-                <text x="205" y="240" text-anchor="middle" font-size="11" font-weight="bold">2 Tools</text>
-                <text x="205" y="257" text-anchor="middle" font-size="9">Basic MCP</text>
+                <text x="205" y="240" text-anchor="middle" font-size="11" font-weight="bold">5 Tools</text>
+                <text x="205" y="257" text-anchor="middle" font-size="9">MCP Best Practices</text>
 
                 <rect x="50" y="290" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
-                <text x="95" y="310" text-anchor="middle" font-size="11" font-weight="bold">JSON Data</text>
-                <text x="95" y="327" text-anchor="middle" font-size="9">File Storage</text>
+                <text x="95" y="310" text-anchor="middle" font-size="11" font-weight="bold">Classification</text>
+                <text x="95" y="327" text-anchor="middle" font-size="9">Via MCP Server</text>
 
                 <rect x="160" y="290" width="90" height="50" fill="#e8f5e9" stroke="#558b2f" stroke-width="2" rx="5"/>
-                <text x="205" y="310" text-anchor="middle" font-size="11" font-weight="bold">Basic RAG</text>
-                <text x="205" y="327" text-anchor="middle" font-size="9">PDF Search</text>
+                <text x="205" y="310" text-anchor="middle" font-size="11" font-weight="bold">RAG + KB</text>
+                <text x="205" y="327" text-anchor="middle" font-size="9">ChromaDB PDFs</text>
 
                 <!-- Full Version -->
                 <rect x="650" y="100" width="200" height="80" fill="#90caf9" stroke="#1976d2" stroke-width="3" rx="8"/>
@@ -692,18 +723,18 @@
                 <text x="355" y="240" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+4 Tabs</text>
 
                 <line x1="250" y1="245" x2="680" y2="245" stroke="#666" stroke-width="2" marker-end="url(#arrowhead8)" stroke-dasharray="8,4"/>
-                <text x="465" y="235" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+8 Tools</text>
+                <text x="465" y="235" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+5 Tools</text>
 
                 <line x1="140" y1="315" x2="570" y2="315" stroke="#666" stroke-width="2" marker-end="url(#arrowhead8)" stroke-dasharray="8,4"/>
-                <text x="355" y="310" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+Database</text>
+                <text x="355" y="310" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+Agent-Side Classifier</text>
 
                 <line x1="250" y1="315" x2="680" y2="315" stroke="#666" stroke-width="2" marker-end="url(#arrowhead8)" stroke-dasharray="8,4"/>
-                <text x="465" y="305" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+Advanced Features</text>
+                <text x="465" y="305" text-anchor="middle" font-size="11" fill="#666" font-weight="bold">+SQLite + Metrics</text>
 
                 <!-- Central Evolution Label -->
                 <rect x="350" y="400" width="200" height="60" fill="#fff3e0" stroke="#f57c00" stroke-width="2" rx="8"/>
                 <text x="450" y="425" text-anchor="middle" font-size="14" font-weight="bold">Evolution Path</text>
-                <text x="450" y="445" text-anchor="middle" font-size="11">2x Code, 5x Functionality</text>
+                <text x="450" y="445" text-anchor="middle" font-size="11">~2x Code, Production Features</text>
 
                 <defs>
                     <marker id="arrowhead8" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
@@ -723,7 +754,7 @@
     <script>
         // Diagram navigation
         const diagrams = [
-            { id: 'diagram-1', name: '1. Minimal Architecture' },
+            { id: 'diagram-1', name: '1. Starter Architecture' },
             { id: 'diagram-2', name: '2. Full Architecture' },
             { id: 'diagram-3', name: '3. RAG Workflow' },
             { id: 'diagram-4', name: '4. MCP Workflow' },
