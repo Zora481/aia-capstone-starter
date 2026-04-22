@@ -28,6 +28,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from mcp.server import Server
 from mcp.types import Tool, TextContent
@@ -53,14 +54,14 @@ def load_data():
             data = json.load(f)
             return data.get('emails', []), data.get('orders', [])
     except FileNotFoundError:
-        print(f"Warning: Data file not found at {DATA_FILE}")
+        print(f"Warning: Data file not found at {DATA_FILE}", file=sys.stderr)
         return [], []
     except json.JSONDecodeError as e:
-        print(f"Error parsing JSON file: {e}")
+        print(f"Error parsing JSON file: {e}", file=sys.stderr)
         return [], []
 
 EMAILS, ORDERS = load_data()
-print(f"Loaded {len(EMAILS)} emails and {len(ORDERS)} orders from {DATA_FILE.name}")
+print(f"Loaded {len(EMAILS)} emails and {len(ORDERS)} orders from {DATA_FILE.name}", file=sys.stderr)
 
 
 # ─── Classification keywords ─────────────────────────────────────────────
@@ -107,10 +108,10 @@ def load_pdf_documents():
     documents = []
 
     if not KNOWLEDGE_BASE_DIR.exists():
-        print(f"✗ Knowledge base directory not found: {KNOWLEDGE_BASE_DIR}")
+        print(f"✗ Knowledge base directory not found: {KNOWLEDGE_BASE_DIR}", file=sys.stderr)
         return documents
 
-    print(f"Loading PDFs from: {KNOWLEDGE_BASE_DIR}")
+    print(f"Loading PDFs from: {KNOWLEDGE_BASE_DIR}", file=sys.stderr)
 
     for filename in os.listdir(KNOWLEDGE_BASE_DIR):
         if not filename.endswith('.pdf'):
@@ -130,10 +131,10 @@ def load_pdf_documents():
                 "text": text,
                 "source": filename
             })
-            print(f"  ✓ Loaded: {filename} ({len(text)} chars)")
+            print(f"  ✓ Loaded: {filename} ({len(text)} chars)", file=sys.stderr)
 
         except Exception as e:
-            print(f"  ✗ Failed to load {filename}: {e}")
+            print(f"  ✗ Failed to load {filename}: {e}", file=sys.stderr)
 
     return documents
 
@@ -156,7 +157,7 @@ def setup_vector_store():
 
     documents = load_pdf_documents()
     if not documents:
-        print("✗ No documents loaded! Knowledge search will not work.")
+        print("✗ No documents loaded! Knowledge search will not work.", file=sys.stderr)
         return collection
 
     for doc in documents:
@@ -166,7 +167,7 @@ def setup_vector_store():
             ids=[doc["id"]]
         )
 
-    print(f"✓ Knowledge base ready: {collection.count()} documents loaded")
+    print(f"✓ Knowledge base ready: {collection.count()} documents loaded", file=sys.stderr)
     return collection
 
 
