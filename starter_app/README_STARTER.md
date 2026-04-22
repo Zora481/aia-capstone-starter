@@ -18,7 +18,7 @@ This directory contains the **starter version** of the OmniTech support system. 
 
 1. **Server Owns Data & Intelligence** — Classification and knowledge base search live in the MCP server. The agent never touches ChromaDB or classification keywords directly.
 
-2. **Tool Discovery** — The agent calls `list_tools()` at startup to learn what the server can do. No hardcoded knowledge of the server's internals.
+2. **Tool Discovery** — The agent calls `list_tools()` at startup to learn what the server can do. No hardcoded knowledge of the server's internals. The server uses **FastMCP** — the recommended high-level framework — which auto-generates tool schemas from Python type hints and docstrings.
 
 3. **Rich Tool Descriptions** — Each tool has a detailed description that tells the agent when and why to use it. The agent uses these descriptions to make routing decisions.
 
@@ -168,7 +168,7 @@ python3 rag_agent_starter.py
 
 ### Step 1: Understand the MCP Server
 1. Open `mcp_server_starter.py`
-2. See how `list_tools()` defines tools with **rich descriptions**
+2. See how `@mcp.tool()` decorators define tools — FastMCP generates schemas from type hints and docstrings
 3. See how `classify_query` returns a category AND a prompt template
 4. See how `search_knowledge` does semantic search and returns structured JSON
 
@@ -212,7 +212,7 @@ A: The full solution adds email/order lookup, developer mode, metrics, security 
 A: This is for learning! Use the full solution files for actual deployment.
 
 **Q: How do I add a new tool?**
-A: Add it to `list_tools()` and `call_tool()` in `mcp_server_starter.py`. The agent will discover it automatically at the next startup.
+A: Add a new `@mcp.tool()` decorated function in `mcp_server_starter.py`. FastMCP auto-generates the schema from your type hints and docstring. The agent will discover it automatically at the next startup.
 
 ## Next Steps
 

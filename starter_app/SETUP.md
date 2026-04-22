@@ -16,7 +16,7 @@ starter_app/
 
 ## Architecture (MCP Best Practices)
 
-- **MCP Server** owns all data and intelligence: classification, PDF knowledge base (ChromaDB)
+- **MCP Server** owns all data and intelligence: classification, PDF knowledge base (ChromaDB). Built with **FastMCP** — the recommended high-level framework that auto-generates tool schemas from type hints
 - **Agent** is a pure orchestrator: discovers tools via `list_tools()`, delegates all data operations to the server
 - **Gradio App** provides the UI and calls the agent
 

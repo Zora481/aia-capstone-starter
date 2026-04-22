@@ -69,11 +69,10 @@ code mcp_server_starter.py
 
    Scroll through and note the core parts:
    - **Section 1**: CLASSIFICATION AND KNOWLEDGE BASE - defines classification categories and loads PDFs into a ChromaDB vector store. Notice: the *server* owns the vector store, not the agent.
-   - **Section 2**: MCP SERVER SETUP — TOOL DEFINITIONS - defines 2 tools with **rich descriptions** that tell the agent when and why to use each tool:
+   - **Section 2**: MCP SERVER SETUP — TOOL DEFINITIONS (using **FastMCP**) - uses `@mcp.tool()` decorators to define 2 tools. FastMCP auto-generates JSON schemas from Python type hints and docstrings — no manual `Tool()` objects or `inputSchema` dictionaries needed:
       - `classify_query`: categorizes queries and returns a prompt template
       - `search_knowledge`: semantic search over PDF documentation
-   - **Section 3**: TOOL IMPLEMENTATIONS - the actual logic for each tool, returning structured JSON
-   - **Section 4**: MAIN — START THE SERVER - allows the server to be started via stdio transport
+   - **Section 3**: MAIN — START THE SERVER - `mcp.run()` starts the FastMCP server via stdio transport
 
    **Key MCP Best Practice**: The server owns classification logic and the knowledge base. If you swap the agent for a different one, everything still works.
   
@@ -247,17 +246,16 @@ code -d extra/mcp_server_full_solution.txt mcp_server.py
   The CANONICAL_QUERIES dictionary defining 5 support categories (account_security, device_troubleshooting, shipping_inquiry,
   returns_refunds, general_support), each with description, prompt template, example queries, and keyword lists for classification.
 
-  E. **Section 3: MCP Server Class** (Lines 334-1347)
+  E. **Section 3: MCP Server Class and Tool Definitions**
 
-  The OmniTechSupportServer class containing:
-  - `Database Setup Methods` (Lines 391-536): SQLite initialization, schema creation, seeding, and helper queries
-  - `Knowledge Base Setup` (Lines 537-626): PDF loading and ChromaDB vector store initialization
-  - `Classification Tool Handlers` (Lines 627-729): classify_query, get_query_template, list_categories
-  - `Knowledge Tool Handlers` (Lines 731-818): search_knowledge, get_knowledge_for_query
-  - `Customer Tool Handlers` (Lines 820-921): lookup_customer, create_support_ticket
-  - `Statistics/Ticket Handlers` (Lines 923-1046): get_server_stats, get_tickets, request logging
-  - `Tool Registration` (Lines 1047-1212): MCP @list_tools and @call_tool decorator setup
-  - `Resource Registration` (Lines 1213-1347): MCP resources (config://llm, config://database, config://categories, data://tickets)
+  The OmniTechSupport class manages data and state (SQLite database, ChromaDB knowledge base, request logging).
+  Tool functions are defined outside the class using `@mcp.tool()` decorators — the same FastMCP pattern from the starter, just with more tools:
+  - `OmniTechSupport class`: Database setup, knowledge base setup, request logging
+  - `Classification Tools`: classify_query, get_query_template, list_categories (via @mcp.tool())
+  - `Knowledge Tools`: search_knowledge, get_knowledge_for_query (via @mcp.tool())
+  - `Customer Tools`: lookup_customer, create_support_ticket (via @mcp.tool())
+  - `Statistics/Ticket Tools`: get_server_stats, get_tickets (via @mcp.tool())
+  - `Resource Registration`: MCP resources via @mcp.resource() (config://llm, config://database, config://categories, data://tickets)
 
   F. **Section 4: Main Entry Point** (Lines 1349-1407)
 
