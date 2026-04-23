@@ -43,7 +43,7 @@ python3 starter_app/gradio_app_starter.py
 ## Testing
 
 All components have been tested and verified:
-- MCP server loads 4 PDFs into ChromaDB
+- MCP server loads 4 PDFs into ChromaDB (split into per-page chunks)
 - MCP server exposes 2 tools: classify_query, search_knowledge
 - RAG agent discovers tools at startup and uses orchestrator pattern
 - Gradio app creates successfully with CSS styling

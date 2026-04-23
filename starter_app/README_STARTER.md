@@ -79,7 +79,7 @@ Then open http://localhost:7860 in your browser!
 **Key Design Principle:** The server is self-contained. If you swap the agent for a different one, the same MCP server works without changes.
 
 **Data:**
-- Product knowledge: 4 PDF docs loaded into ChromaDB from `../knowledge_base_pdfs/`
+- Product knowledge: 4 PDFs split into per-page chunks (~25 chunks) loaded into ChromaDB from `../knowledge_base_pdfs/`
 
 ### RAG Agent (`rag_agent_starter.py`)
 

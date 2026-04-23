@@ -21,16 +21,34 @@ Key MCP concepts:
 - **Server**: Provides tools and resources (this file)
 - **Client**: Connects to server and uses tools (rag_agent.py)
 
+This server uses FastMCP — the recommended high-level framework for building
+MCP servers. FastMCP auto-generates tool schemas from Python type hints and
+docstrings, eliminating the boilerplate of manual Tool() definitions.
+
 WHAT THIS SERVER PROVIDES
 -------------------------
 1. CLASSIFICATION TOOLS - Categorize customer queries
+   - classify_query: Determine which support category a query belongs to
+   - get_query_template: Get the prompt template for a category
+   - list_categories: List all available support categories
 
 2. KNOWLEDGE TOOLS - Search the vector database
+   - search_knowledge: Search for relevant documents
+   - get_knowledge_for_query: Get concatenated knowledge for RAG
 
 3. CUSTOMER TOOLS - Manage customer data
+   - lookup_customer: Find customer info by email
+   - create_support_ticket: Create a new support ticket
+   - get_tickets: Retrieve tickets with optional filters
+
 4. STATISTICS TOOLS
+   - get_server_stats: Get server health and metrics
 
 5. MCP RESOURCES - Read-only data access
+   - config://llm: Current LLM model configuration
+   - config://database: Database statistics
+   - config://categories: Support category definitions
+   - data://tickets: Current support tickets
 
 ARCHITECTURE
 ------------
@@ -43,7 +61,7 @@ ARCHITECTURE
                                   ▼
     ┌─────────────────────────────────────────────────────────────┐
     │                    mcp_server.py (Server)                   │
-    │                    OmniTechSupportServer                    │
+    │                    FastMCP + OmniTechSupport                │
     ├─────────────────────────────────────────────────────────────┤
     │  Tools: classify_query, search_knowledge, lookup_customer   │
     │  Resources: config://llm, config://database, data://tickets │
@@ -84,15 +102,14 @@ from typing import Any, Dict, List, Optional  # Type hints for better code clari
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MCP Library Imports
-# The MCP library provides the protocol implementation for tool serving
+# FastMCP is the recommended high-level framework for MCP servers.
+# It auto-generates tool schemas from type hints and docstrings.
 # Install with: pip install mcp
 # ─────────────────────────────────────────────────────────────────────────────
 try:
-    from mcp.server.models import InitializationOptions  # Server startup config
-    from mcp.server import NotificationOptions, Server   # Core server classes
-    from mcp.types import Tool, TextContent              # Tool definitions and responses
-    import mcp.types as types                            # Additional MCP types (Resource)
-    from mcp.server.stdio import stdio_server            # stdio transport layer
+    from mcp.server.fastmcp import FastMCP
+    from mcp.types import TextContent
+    import mcp.types as types
 except ImportError:
     print("MCP not installed. Install with: pip install mcp")
     sys.exit(1)
@@ -141,6 +158,9 @@ logger = logging.getLogger("omnitech-support-mcp")
 # File Paths
 # Using Path objects (not strings) for cross-platform compatibility
 # ─────────────────────────────────────────────────────────────────────────────
+KNOWLEDGE_BASE_DIR = Path("knowledge_base_pdfs")  # Directory containing PDF docs
+CUSTOMER_DB_PATH = Path("customers.db")           # SQLite database file
+SEED_DATA_PATH = Path("seed_data.json")           # Initial data for empty database
 
 # ─────────────────────────────────────────────────────────────────────────────
 # LLM Configuration
@@ -149,6 +169,9 @@ logger = logging.getLogger("omnitech-support-mcp")
 # environment variable: export HF_MODEL="your-model-name"
 # ─────────────────────────────────────────────────────────────────────────────
 LLM_CONFIG = {
+    "model_name": os.environ.get("HF_MODEL", "meta-llama/Llama-3.1-8B-Instruct"),
+    "provider": "huggingface",
+    "inference_endpoint": "https://api-inference.huggingface.co"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -169,7 +192,13 @@ DOCUMENT_CATEGORIES = {
 # ║                                                                          ║
 # ║ Purpose: Define support categories, prompt templates, and keywords       ║
 # ║                                                                          ║
-# ║ Each category contains:                                                  ║               ║
+# ║ Each category contains:                                                  ║
+# ║   - description: Human-readable description of the category              ║
+# ║   - prompt_template: Template for LLM prompts (with {knowledge} and      ║
+# ║     {query} placeholders that get filled in by the RAG agent)            ║
+# ║   - example_queries: Sample questions for this category                  ║
+# ║   - keywords: Words/phrases that indicate this category (used by         ║
+# ║     the classify_query tool to match incoming queries)                   ║
 # ║                                                                          ║
 # ║ HOW CLASSIFICATION WORKS:                                                ║
 # ║   1. User asks: "How do I reset my password?"                            ║
@@ -178,26 +207,16 @@ DOCUMENT_CATEGORIES = {
 # ║   4. Returns: {"suggested_query": "account_security", "confidence": 1.0} ║
 # ║   5. RAG agent uses the account_security prompt_template                 ║
 # ║                                                                          ║
-# ║ TO ADD A NEW CATEGORY:                                                   ║                  ║
+# ║ TO ADD A NEW CATEGORY:                                                   ║
+# ║   1. Add a new entry to CANONICAL_QUERIES below                          ║
+# ║   2. Add corresponding PDF to DOCUMENT_CATEGORIES above                  ║
+# ║   3. Place the PDF in knowledge_base_pdfs/ directory                     ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 CANONICAL_QUERIES = {
     "account_security": {
         "description": "Account security, passwords, 2FA, and account recovery",
-        "prompt_template": """You are an OmniTech customer support specialist focused on account security.
-
-Based on the following documentation:
-{knowledge}
-
-Please help the customer with their security-related question: {query}
-
-Provide a clear, helpful response that:
-1. Directly addresses their security concern
-2. Includes step-by-step instructions if applicable
-3. Emphasizes security best practices
-4. Offers additional security tips when relevant
-
-Be professional, reassuring, and thorough.""",
+        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
         "example_queries": [
             "How do I reset my password?",
             "Can you help me set up two-factor authentication?",
@@ -210,20 +229,7 @@ Be professional, reassuring, and thorough.""",
 
     "device_troubleshooting": {
         "description": "Technical issues, device problems, and troubleshooting",
-        "prompt_template": """You are an OmniTech technical support specialist.
-
-Based on the following troubleshooting documentation:
-{knowledge}
-
-Please help the customer with their device issue: {query}
-
-Provide a clear troubleshooting response that:
-1. Identifies the likely cause of the problem
-2. Offers step-by-step troubleshooting instructions
-3. Suggests preventive measures
-4. Indicates when professional repair might be needed
-
-Be patient, technical but accessible, and thorough.""",
+        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
         "example_queries": [
             "My device won't turn on",
             "How do I perform a factory reset?",
@@ -236,20 +242,7 @@ Be patient, technical but accessible, and thorough.""",
 
     "shipping_inquiry": {
         "description": "Order tracking, delivery times, and shipping information",
-        "prompt_template": """You are an OmniTech shipping and logistics specialist.
-
-Based on the following shipping documentation:
-{knowledge}
-
-Please help the customer with their shipping question: {query}
-
-Provide helpful shipping information that:
-1. Answers their specific shipping question
-2. Provides relevant timeframes and policies
-3. Explains tracking and delivery options
-4. Mentions any special considerations
-
-Be informative, precise with timeframes, and helpful.""",
+        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
         "example_queries": [
             "When will my order arrive?",
             "Do you ship internationally?",
@@ -261,20 +254,7 @@ Be informative, precise with timeframes, and helpful.""",
 
     "returns_refunds": {
         "description": "Return policies, refunds, warranties, and exchanges",
-        "prompt_template": """You are an OmniTech returns and warranty specialist.
-
-Based on the following returns policy documentation:
-{knowledge}
-
-Please help the customer with their returns/warranty question: {query}
-
-Provide a clear response about returns that:
-1. Explains the relevant policy clearly
-2. States timeframes and conditions
-3. Describes the return/refund process
-4. Mentions warranty coverage if applicable
-
-Be understanding, clear about policies, and helpful.""",
+        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
         "example_queries": [
             "What is your return policy?",
             "How long do I have to return a product?",
@@ -286,14 +266,7 @@ Be understanding, clear about policies, and helpful.""",
 
     "general_support": {
         "description": "General customer assistance and other inquiries",
-        "prompt_template": """You are an OmniTech customer support representative.
-
-Based on the following documentation:
-{knowledge}
-
-Please help the customer with their question: {query}
-
-Provide a helpful, professional response that addresses their needs.""",
+        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
         "example_queries": [
             "How do I contact customer support?",
             "Tell me about OmniTech products",
@@ -305,49 +278,40 @@ Provide a helpful, professional response that addresses their needs.""",
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ SECTION 3: MCP SERVER CLASS                                              ║
 # ║                                                                          ║
-# ║ Purpose: Main server class that implements the MCP protocol              ║
+# ║ Purpose: Main server class that manages data and state                   ║
 # ║                                                                          ║
-# ║ This class encapsulates all server functionality:                        ║
+# ║ This class encapsulates all server state and data management:            ║
 # ║   - Database management (SQLite for customers, orders, tickets)          ║
 # ║   - Knowledge base management (ChromaDB for vector search)               ║
-# ║   - Tool handlers (classify_query, search_knowledge, etc.)               ║
-# ║   - Resource handlers (config://llm, data://tickets, etc.)               ║
+# ║                                                                          ║
+# ║ Tool handlers are registered as @mcp.tool() functions below the class.   ║
+# ║ FastMCP auto-generates schemas from type hints and docstrings.           ║
 # ║                                                                          ║
 # ║ INITIALIZATION FLOW:                                                     ║
-# ║   1. Create MCP Server instance                                          ║
+# ║   1. Create OmniTechSupport instance                                     ║
 # ║   2. Set up SQLite database (creates tables, seeds data if empty)        ║
 # ║   3. Set up ChromaDB and load PDF documents                              ║
-# ║   4. Register all MCP tools                                              ║
-# ║   5. Register all MCP resources                                          ║
-# ║                                                                          ║
-# ║ KEY METHODS:                                                             ║
-# ║   _setup_database()      - Initialize SQLite with tables and seed data   ║
-# ║   _setup_knowledge_base() - Load PDFs into ChromaDB vector store         ║
-# ║   _setup_tools()         - Register MCP tool handlers                    ║
-# ║   _setup_resources()     - Register MCP resource handlers                ║
-# ║   _handle_*()            - Individual tool handler methods               ║
+# ║   4. Tools are registered via @mcp.tool() decorators (outside the class) ║
+# ║   5. Resources are registered via @mcp.resource() decorators             ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
-class OmniTechSupportServer:
+class OmniTechSupport:
     """
-    MCP Server for OmniTech Customer Support.
+    Data and state manager for the OmniTech Customer Support MCP server.
 
-    This server provides tools and resources for the RAG-based customer support
-    agent. It manages the knowledge base (ChromaDB), customer database (SQLite),
-    and exposes configuration as MCP resources.
+    Manages the knowledge base (ChromaDB), customer database (SQLite),
+    and request logging. Tool handlers reference this instance for data access.
     """
 
     def __init__(self):
         """
-        Initialize the MCP server with all required components.
+        Initialize the server with all required components.
 
         Sets up:
-        - MCP Server instance for protocol handling
         - SQLite database for customer/order/ticket data
         - ChromaDB for semantic search of knowledge base
-        - Tool and resource registrations
+        - Request log for debugging
         """
-        self.server = Server("omnitech-support")  # MCP server instance
         self.knowledge_base = None                # ChromaDB collection (set in _setup_knowledge_base)
         self.chroma_client = None                 # ChromaDB client instance
         self.request_log = []                     # Log of recent tool calls (for debugging)
@@ -356,12 +320,18 @@ class OmniTechSupportServer:
         # Initialize components in order (database must exist before knowledge base)
         self._setup_database()      # 1. Create SQLite tables and seed data
         self._setup_knowledge_base()  # 2. Load PDFs into vector store
-        self._setup_tools()         # 3. Register MCP tools
-        self._setup_resources()     # 4. Register MCP resources
 
     # ─────────────────────────────────────────────────────────────────────────
     # SQLite Database Setup Methods
     #
+    # These methods handle creating and managing the SQLite database that
+    # stores customer information, orders, and support tickets.
+    #
+    # Database Schema:
+    #   customers: email (PK), name, tier, support_tickets, created_at
+    #   orders: id (PK), customer_email (FK), order_date, product, status
+    #   tickets: id (PK), customer_email (FK), issue_type, description,
+    #            priority, status, created_at, assigned_agent
     # ─────────────────────────────────────────────────────────────────────────
 
     def _setup_database(self):
@@ -504,7 +474,16 @@ class OmniTechSupportServer:
     # for semantic search (the "R" in RAG - Retrieval Augmented Generation).
     #
     # HOW RAG RETRIEVAL WORKS:
+    #   1. PDFs are loaded and text is extracted using pypdf
+    #   2. Text is stored in ChromaDB with category metadata
+    #   3. ChromaDB automatically creates embeddings for each document
+    #   4. When a query comes in, ChromaDB finds similar documents using
+    #      cosine similarity between query embedding and document embeddings
+    #   5. Retrieved documents are used as context for the LLM response
     #
+    # ChromaDB uses a default embedding model (all-MiniLM-L6-v2) which is
+    # downloaded automatically on first run. For production, consider using
+    # a more powerful embedding model.
     # ─────────────────────────────────────────────────────────────────────────
 
     def _load_pdf_documents(self) -> List[Dict]:
@@ -520,6 +499,7 @@ class OmniTechSupportServer:
                 continue
 
             file_path = KNOWLEDGE_BASE_DIR / filename
+            filename_without_ext = filename.replace('.pdf', '')
 
             # Determine category from filename
             category = "general_support"
@@ -531,20 +511,24 @@ class OmniTechSupportServer:
             try:
                 with open(file_path, 'rb') as f:
                     pdf_reader = pypdf.PdfReader(f)
-                    text = ""
-                    for page in pdf_reader.pages:
-                        text += page.extract_text() + " "
 
-                text = re.sub(r'\s+', ' ', text.strip())
+                    # ── MERGE SECTION: Page-Level Chunking ───────────────────
+                    # TODO: Merge the page-level chunking logic from the full
+                    # solution.
+                    #
+                    # This section splits each PDF into per-page chunks:
+                    #   1. Iterate through each page of the PDF
+                    #   2. Extract and clean the text from each page
+                    #   3. Skip pages with very little text (< 50 chars)
+                    #   4. Create a document entry per page with metadata
+                    #      (source filename, page number, category)
+                    #
+                    # Key concept: Page-level chunking gives better semantic
+                    # search results than storing entire PDFs as single docs.
+                    # ─────────────────────────────────────────────────────────
+                    pass  # Replace with page-level chunking logic
 
-                documents.append({
-                    "id": filename.replace('.pdf', ''),
-                    "text": text,
-                    "category": category,
-                    "source": filename
-                })
-
-                logger.info(f"Loaded: {filename} -> {category} ({len(text)} chars)")
+                logger.info(f"Loaded: {filename} -> {category} (chunking not yet implemented)")
 
             except Exception as e:
                 logger.error(f"Failed to load {filename}: {e}")
@@ -571,384 +555,23 @@ class OmniTechSupportServer:
                 documents=[doc["text"]],
                 metadatas=[{
                     "category": doc["category"],
-                    "source": doc["source"]
+                    "source": doc["source"],
+                    "page": doc["page"]
                 }],
                 ids=[doc["id"]]
             )
 
-        logger.info(f"Knowledge base ready: {self.knowledge_base.count()} documents")
+        logger.info(f"Knowledge base ready: {self.knowledge_base.count()} chunks")
 
     # ─────────────────────────────────────────────────────────────────────────
-    # Classification Tool Handlers
+    # Request Logging
     #
-    # These handlers implement the query classification tools. Classification
-    # is the first step in the RAG pipeline - determining what type of support
-    # request the user is making so we can retrieve the right documents.
-    #
+    # Logs all tool calls for debugging and analytics. The request log is
+    # returned by get_server_stats and displayed in the MCP Monitor tab.
+    # Keeps only the last 50 entries to avoid memory issues.
     # ─────────────────────────────────────────────────────────────────────────
 
-    async def _handle_classify_query(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Classify a customer query into a support category."""
-        user_query = arguments.get("user_query", "")
-        user_lower = user_query.lower()
-        scores = {}
-
-        for query_name, config in CANONICAL_QUERIES.items():
-            score = 0
-            keywords = config.get("keywords", [])
-
-            for keyword in keywords:
-                if keyword in user_lower:
-                    # Give higher weight to longer/more specific keywords
-                    score += len(keyword.split())
-
-            scores[query_name] = score
-
-        for query_name, config in CANONICAL_QUERIES.items():
-            for example in config["example_queries"]:
-                # Only count content words, not common words like "how", "do", "i", "my"
-                stop_words = {"how", "do", "i", "my", "the", "a", "an", "is", "it", "to", "can", "you", "what"}
-                example_words = set(example.lower().split()) - stop_words
-                user_words = set(user_lower.split()) - stop_words
-                overlap = len(example_words.intersection(user_words))
-                if overlap > 0 and example_words:
-                    similarity = overlap / len(example_words)
-                    # Add to score instead of replacing (weighted at 0.5)
-                    scores[query_name] = scores.get(query_name, 0) + (similarity * 0.5)
-
-        if not scores or max(scores.values()) == 0:
-            result = {
-                "suggested_query": "general_support",
-                "confidence": 0.3,
-                "alternatives": [],
-                "reason": "No specific category matched"
-            }
-        else:
-            best_query = max(scores, key=scores.get)
-            best_score = scores[best_query]
-            # Normalize confidence: score of 2+ keywords = high confidence
-            confidence = min(best_score / 2.0, 1.0)
-
-            alternatives = [
-                {"query": name, "score": round(score, 3)}
-                for name, score in sorted(scores.items(), key=lambda x: x[1], reverse=True)
-                if score > 0 and name != best_query
-            ][:2]
-
-            result = {
-                "suggested_query": best_query,
-                "confidence": round(confidence, 3),
-                "alternatives": alternatives,
-                "reason": f"Matched to {best_query}"
-            }
-
-        self._log_request("classify_query", {"user_query": user_query}, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    async def _handle_get_template(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Get prompt template for a support category."""
-        query_name = arguments.get("query_name", "")
-
-        if query_name not in CANONICAL_QUERIES:
-            result = {"error": f"Unknown category: {query_name}"}
-        else:
-            config = CANONICAL_QUERIES[query_name]
-            result = {
-                "template": config["prompt_template"],
-                "description": config["description"]
-            }
-
-        self._log_request("get_query_template", {"query_name": query_name}, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    async def _handle_list_categories(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """List all available support categories."""
-        categories = []
-        for name, config in CANONICAL_QUERIES.items():
-            categories.append({
-                "name": name,
-                "description": config["description"],
-                "example_queries": config["example_queries"][:3]
-            })
-
-        result = {"categories": categories}
-        self._log_request("list_categories", {}, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # Knowledge Tool Handlers
-    #
-    # ─────────────────────────────────────────────────────────────────────────
-
-    async def _handle_search_knowledge(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Search knowledge base with optional category filter."""
-        query = arguments.get("query", "")
-        category = arguments.get("category", None)
-        max_results = arguments.get("max_results", 3)
-
-        where_clause = {"category": category} if category else None
-
-        results = self.knowledge_base.query(
-            query_texts=[query],
-            n_results=max_results,
-            where=where_clause,
-            include=["documents", "metadatas", "distances"]
-        )
-
-        matches = []
-        if results["documents"] and results["documents"][0]:
-            for doc, meta, dist in zip(
-                results["documents"][0],
-                results["metadatas"][0],
-                results["distances"][0]
-            ):
-                matches.append({
-                    "content": doc[:500] + "..." if len(doc) > 500 else doc,
-                    "category": meta.get("category", "unknown"),
-                    "source": meta.get("source", "Unknown"),
-                    "distance": dist,
-                    "similarity": round(1 - dist, 3) if dist < 1 else 0
-                })
-
-        result = {
-            "matches": matches,
-            "count": len(matches),
-            "query": query,
-            "category_filter": category
-        }
-
-        self._log_request("search_knowledge", arguments, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    async def _handle_get_knowledge_for_query(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Get concatenated knowledge for a category and query."""
-        category = arguments.get("category", "")
-        query = arguments.get("query", "")
-        max_results = arguments.get("max_results", 3)
-
-        where_clause = {"category": category} if category else None
-
-        results = self.knowledge_base.query(
-            query_texts=[query],
-            n_results=max_results,
-            where=where_clause,
-            include=["documents", "metadatas"]
-        )
-
-        knowledge_parts = []
-        sources = set()
-
-        if results["documents"] and results["documents"][0]:
-            for doc, meta in zip(results["documents"][0], results["metadatas"][0]):
-                knowledge_parts.append(doc)
-                sources.add(meta.get("source", "Unknown"))
-
-        result = {
-            "knowledge": "\n\n---\n\n".join(knowledge_parts) if knowledge_parts else "No relevant documentation found.",
-            "sources": list(sources),
-            "chunks_retrieved": len(knowledge_parts)
-        }
-
-        self._log_request("get_knowledge_for_query", arguments, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # Customer Tool Handlers
-    #
-    #
-    # The lookup_customer tool is essential for personalized responses. When
-    # a customer asks about their order, we can look up their actual orders
-    # and provide specific information rather than generic responses.
-    # ─────────────────────────────────────────────────────────────────────────
-
-    async def _handle_lookup_customer(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Look up customer information by email from SQLite database."""
-        email = arguments.get("email", "").lower()
-
-        conn = self._get_db_connection()
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-
-        # Get customer info
-        cursor.execute(
-            "SELECT email, name, tier, support_tickets FROM customers WHERE LOWER(email) = ?",
-            (email,)
-        )
-        customer_row = cursor.fetchone()
-
-        if customer_row:
-            # Get customer's orders
-            cursor.execute(
-                "SELECT id, order_date, product, status FROM orders WHERE LOWER(customer_email) = ?",
-                (email,)
-            )
-            orders = [
-                {"id": row["id"], "date": row["order_date"], "product": row["product"], "status": row["status"]}
-                for row in cursor.fetchall()
-            ]
-
-            result = {
-                "found": True,
-                "email": customer_row["email"],
-                "name": customer_row["name"],
-                "tier": customer_row["tier"],
-                "support_tickets": customer_row["support_tickets"],
-                "orders": orders
-            }
-        else:
-            result = {
-                "found": False,
-                "email": email,
-                "message": "Customer not found in database"
-            }
-
-        conn.close()
-        self._log_request("lookup_customer", {"email": email}, result)
-        return [TextContent(type="text", text=json.dumps(result))]
-
-    async def _handle_create_ticket(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Create a support ticket in SQLite database."""
-        customer_email = arguments.get("customer_email", "")
-        issue_type = arguments.get("issue_type", "general")
-        description = arguments.get("description", "")
-        priority = arguments.get("priority", "medium")
-
-        ticket_id = self._generate_ticket_id()
-        created_at = datetime.now().isoformat()
-
-        conn = self._get_db_connection()
-        cursor = conn.cursor()
-
-
-        # Update customer's ticket count if they exist
-        cursor.execute(
-            "UPDATE customers SET support_tickets = support_tickets + 1 WHERE LOWER(email) = ?",
-            (customer_email.lower(),)
-        )
-
-        conn.commit()
-        conn.close()
-
-        ticket = {
-            "id": ticket_id,
-            "customer_email": customer_email,
-            "issue_type": issue_type,
-            "description": description,
-            "priority": priority,
-            "status": "Open",
-            "created_at": created_at,
-            "assigned_agent": None
-        }
-
-        logger.info(f"Created ticket {ticket_id} for {customer_email}")
-        self._log_request("create_support_ticket", arguments, ticket)
-        return [TextContent(type="text", text=json.dumps(ticket))]
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # Statistics and Ticket Tool Handlers
-    #
-    # These handlers provide server statistics and ticket management.
-    #
-    # TOOLS:
-    #   get_server_stats - Get comprehensive server statistics and health info
-    #   get_tickets      - Retrieve tickets with optional filters
-    #
-    # The get_server_stats tool is useful for the MCP Monitor tab in the UI
-    # and for debugging. It returns information about loaded documents,
-    # customer counts, available tools, and recent request history.
-    # ─────────────────────────────────────────────────────────────────────────
-
-    async def _handle_get_server_stats(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Get server statistics and recent activity."""
-        stats = {
-            "server_status": "Active",
-            "llm_model": LLM_CONFIG["model_name"],
-            "knowledge_documents": self.knowledge_base.count() if self.knowledge_base else 0,
-            "customers_in_db": self._get_customer_count(),
-            "database_type": "SQLite",
-            "database_path": str(self.db_path),
-            "total_tickets": self._get_ticket_count(),
-            "open_tickets": self._get_open_ticket_count(),
-            "support_categories": list(CANONICAL_QUERIES.keys()),
-            "total_requests": len(self.request_log),
-            "recent_requests": self.request_log[-10:],
-            "tools_available": [
-                "classify_query",
-                "get_query_template",
-                "list_categories",
-                "search_knowledge",
-                "get_knowledge_for_query",
-                "lookup_customer",
-                "create_support_ticket",
-                "get_tickets",
-                "get_server_stats"
-            ]
-        }
-
-        self._log_request("get_server_stats", {}, stats)
-        return [TextContent(type="text", text=json.dumps(stats, indent=2))]
-
-    async def _handle_get_tickets(self, arguments: Dict[str, Any]) -> List[TextContent]:
-        """Get tickets from SQLite database with optional filters."""
-        customer_email = arguments.get("customer_email", None)
-        status = arguments.get("status", None)
-        limit = arguments.get("limit", 10)
-
-        conn = self._get_db_connection()
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-
-        # Build query with optional filters
-        query = "SELECT * FROM tickets WHERE 1=1"
-        params = []
-
-        if customer_email:
-            query += " AND LOWER(customer_email) = ?"
-            params.append(customer_email.lower())
-
-        if status:
-            query += " AND status = ?"
-            params.append(status)
-
-        query += " ORDER BY created_at DESC LIMIT ?"
-        params.append(limit)
-
-        cursor.execute(query, params)
-        rows = cursor.fetchall()
-
-        tickets = [
-            {
-                "id": row["id"],
-                "customer_email": row["customer_email"],
-                "issue_type": row["issue_type"],
-                "description": row["description"],
-                "priority": row["priority"],
-                "status": row["status"],
-                "created_at": row["created_at"],
-                "assigned_agent": row["assigned_agent"]
-            }
-            for row in rows
-        ]
-
-        conn.close()
-
-        result = {
-            "tickets": tickets,
-            "count": len(tickets),
-            "filters": {
-                "customer_email": customer_email,
-                "status": status,
-                "limit": limit
-            }
-        }
-
-        self._log_request("get_tickets", arguments, result)
-        return [TextContent(type="text", text=json.dumps(result, indent=2))]
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # ─────────────────────────────────────────────────────────────────────────
-
-    def _log_request(self, tool_name: str, args: Dict[str, Any], result: Any):
+    def log_request(self, tool_name: str, args: Dict[str, Any], result: Any):
         """Log MCP tool requests."""
         log_entry = {
             "timestamp": datetime.now().isoformat(),
@@ -963,256 +586,424 @@ class OmniTechSupportServer:
 
         logger.info(f"Tool call: {tool_name}")
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # Tool Registration
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Create FastMCP server and data manager instances
+# ═══════════════════════════════════════════════════════════════════════════════
+
+mcp = FastMCP("omnitech-support")
+server_data = OmniTechSupport()
+
+
+# ╔══════════════════════════════════════════════════════════════════════════╗
+# ║ TOOL DEFINITIONS (using FastMCP @mcp.tool() decorators)                  ║
+# ║                                                                          ║
+# ║ FastMCP auto-generates tool schemas from:                                ║
+# ║   - Function name → tool name                                           ║
+# ║   - Docstring → tool description (shown to the LLM for tool selection)  ║
+# ║   - Type hints → input schema (JSON Schema)                             ║
+# ║   - Default values → optional parameters                                ║
+# ║                                                                          ║
+# ║ The LLM uses the tool descriptions and schemas to decide which tool      ║
+# ║ to call and with what arguments. Good docstrings are essential!          ║
+# ╚══════════════════════════════════════════════════════════════════════════╝
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Classification Tools
+#
+# These tools implement query classification — the first step in the RAG
+# pipeline. They determine what type of support request the user is making
+# so we can retrieve the right documents.
+# ─────────────────────────────────────────────────────────────────────────────
+
+@mcp.tool()
+def classify_query(user_query: str) -> str:
+    """Classify a customer query into a support category.
+
+    Analyzes the query text against keyword patterns to determine
+    the most relevant support category. Returns the category name,
+    confidence score, and alternative matches.
+
+    Args:
+        user_query: The customer's query to classify
+    """
+    # ── MERGE SECTION: Classification Algorithm ──────────────────────────
+    # TODO: Merge the classification scoring logic from the full solution.
     #
+    # This section implements multi-signal query classification:
+    #   1. Score each category by keyword matching (longer keywords = higher weight)
+    #   2. Also check similarity to example queries (secondary signal)
+    #   3. Find the best match and calculate confidence score
+    #   4. Return suggested category with alternatives
     #
-    # HOW MCP TOOL REGISTRATION WORKS:
-    # ─────────────────────────────────────────────────────────────────────────
+    # Key concept: The server owns classification logic, not the agent.
+    # ─────────────────────────────────────────────────────────────────────
+    result = {
+        "suggested_query": "general_support",
+        "confidence": 0.3,
+        "alternatives": [],
+        "reason": "Classification not yet implemented"
+    }
 
-    def _setup_tools(self):
-        """
-        Register all MCP tools with the server.
+    server_data.log_request("classify_query", {"user_query": user_query}, result)
+    return json.dumps(result)
 
 
-        Tools are the primary way the RAG agent interacts with the server.
-        """
+@mcp.tool()
+def get_query_template(query_name: str) -> str:
+    """Get the prompt template for a support category.
 
-        @self.server.list_tools()
-        async def list_tools() -> List[Tool]:
-            tools = [
-                Tool(
-                    name="classify_query",
-                    description="Classify a customer query into a support category",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "user_query": {"type": "string", "description": "The customer's query"}
-                        },
-                        "required": ["user_query"]
-                    }
-                ),
-                Tool(
-                    name="get_query_template",
-                    description="Get the prompt template for a support category",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "query_name": {"type": "string", "description": "Category name"}
-                        },
-                        "required": ["query_name"]
-                    }
-                ),
-                Tool(
-                    name="list_categories",
-                    description="List all available support categories",
-                    inputSchema={"type": "object", "properties": {}}
-                ),
+    Returns the LLM prompt template and description for the specified
+    category. Templates contain {knowledge} and {query} placeholders.
 
-                Tool(
-                    name="search_knowledge",
-                    description="Search the knowledge base",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "query": {"type": "string", "description": "Search query"},
-                            "category": {"type": "string", "description": "Optional category filter"},
-                            "max_results": {"type": "integer", "default": 3}
-                        },
-                        "required": ["query"]
-                    }
-                ),
-                Tool(
-                    name="get_knowledge_for_query",
-                    description="Get concatenated knowledge for a category and query",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "category": {"type": "string", "description": "Support category"},
-                            "query": {"type": "string", "description": "User's question"},
-                            "max_results": {"type": "integer", "default": 3}
-                        },
-                        "required": ["category", "query"]
-                    }
-                ),
+    Args:
+        query_name: Category name (e.g., 'account_security', 'device_troubleshooting')
+    """
+    if query_name not in CANONICAL_QUERIES:
+        result = {"error": f"Unknown category: {query_name}"}
+    else:
+        config = CANONICAL_QUERIES[query_name]
+        result = {
+            "template": config["prompt_template"],
+            "description": config["description"]
+        }
 
-                Tool(
-                    name="lookup_customer",
-                    description="Look up customer information by email address",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "email": {"type": "string", "description": "Customer email address"}
-                        },
-                        "required": ["email"]
-                    }
-                ),
-                Tool(
-                    name="create_support_ticket",
-                    description="Create a new support ticket",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "customer_email": {"type": "string", "description": "Customer's email"},
-                            "issue_type": {"type": "string", "description": "Type of issue"},
-                            "description": {"type": "string", "description": "Issue description"},
-                            "priority": {"type": "string", "description": "Priority level", "default": "medium"}
-                        },
-                        "required": ["customer_email", "issue_type", "description"]
-                    }
-                ),
-                Tool(
-                    name="get_tickets",
-                    description="Get support tickets with optional filters",
-                    inputSchema={
-                        "type": "object",
-                        "properties": {
-                            "customer_email": {"type": "string", "description": "Filter by customer email"},
-                            "status": {"type": "string", "description": "Filter by status (Open, Closed, etc.)"},
-                            "limit": {"type": "integer", "description": "Max tickets to return", "default": 10}
-                        }
-                    }
-                ),
+    server_data.log_request("get_query_template", {"query_name": query_name}, result)
+    return json.dumps(result)
 
-                Tool(
-                    name="get_server_stats",
-                    description="Get MCP server statistics and recent activity",
-                    inputSchema={"type": "object", "properties": {}}
-                ),
-            ]
-            return tools
 
-        @self.server.call_tool()
-        async def call_tool(name: str, arguments: Dict[str, Any] | None) -> List[TextContent]:
-            if arguments is None:
-                arguments = {}
+@mcp.tool()
+def list_categories() -> str:
+    """List all available support categories.
 
-            try:
-                if name == "classify_query":
-                    return await self._handle_classify_query(arguments)
-                elif name == "get_query_template":
-                    return await self._handle_get_template(arguments)
-                elif name == "list_categories":
-                    return await self._handle_list_categories(arguments)
-                elif name == "search_knowledge":
-                    return await self._handle_search_knowledge(arguments)
-                elif name == "get_knowledge_for_query":
-                    return await self._handle_get_knowledge_for_query(arguments)
-                elif name == "lookup_customer":
-                    return await self._handle_lookup_customer(arguments)
-                elif name == "create_support_ticket":
-                    return await self._handle_create_ticket(arguments)
-                elif name == "get_tickets":
-                    return await self._handle_get_tickets(arguments)
-                elif name == "get_server_stats":
-                    return await self._handle_get_server_stats(arguments)
-                else:
-                    return [TextContent(type="text", text=json.dumps({"error": f"Unknown tool: {name}"}))]
-            except Exception as e:
-                logger.error(f"Tool error ({name}): {e}")
-                return [TextContent(type="text", text=json.dumps({"error": str(e)}))]
+    Returns all support category names, descriptions, and example queries.
+    Useful for understanding what types of queries the system can handle.
+    """
+    categories = []
+    for name, config in CANONICAL_QUERIES.items():
+        categories.append({
+            "name": name,
+            "description": config["description"],
+            "example_queries": config["example_queries"][:3]
+        })
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # Resource Registration
+    result = {"categories": categories}
+    server_data.log_request("list_categories", {}, result)
+    return json.dumps(result)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Knowledge Tools
+#
+# These tools implement RAG retrieval — searching the ChromaDB vector store
+# to find relevant documents for a query.
+#
+#   - search_knowledge: Returns detailed results with similarity scores
+#     (useful for debugging and the Knowledge Search tab)
+#   - get_knowledge_for_query: Returns concatenated text for LLM context
+#     (optimized for use in the RAG pipeline)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@mcp.tool()
+def search_knowledge(query: str, category: str = "", max_results: int = 3) -> str:
+    """Search the knowledge base for relevant documents.
+
+    Performs semantic search over PDF documentation using ChromaDB.
+    Returns matching documents with similarity scores and source attribution.
+
+    Args:
+        query: Search query text
+        category: Optional category filter (e.g., 'account_security')
+        max_results: Maximum number of results to return (default: 3)
+    """
+    where_clause = {"category": category} if category else None
+
+    results = server_data.knowledge_base.query(
+        query_texts=[query],
+        n_results=max_results,
+        where=where_clause,
+        include=["documents", "metadatas", "distances"]
+    )
+
+    matches = []
+    if results["documents"] and results["documents"][0]:
+        for doc, meta, dist in zip(
+            results["documents"][0],
+            results["metadatas"][0],
+            results["distances"][0]
+        ):
+            matches.append({
+                "content": doc[:500] + "..." if len(doc) > 500 else doc,
+                "category": meta.get("category", "unknown"),
+                "source": meta.get("source", "Unknown"),
+                "page": meta.get("page", "N/A"),
+                "distance": dist,
+                "similarity": round(1 / (1 + dist), 3)
+            })
+
+    result = {
+        "matches": matches,
+        "count": len(matches),
+        "query": query,
+        "category_filter": category
+    }
+
+    server_data.log_request("search_knowledge", {"query": query, "category": category}, result)
+    return json.dumps(result)
+
+
+@mcp.tool()
+def get_knowledge_for_query(category: str, query: str, max_results: int = 3) -> str:
+    """Get concatenated knowledge text for a category and query.
+
+    Optimized for use as LLM context in the RAG pipeline. Returns
+    the full text of matching documents joined together, plus source list.
+
+    Args:
+        category: Support category to filter by
+        query: The user's question
+        max_results: Maximum number of documents to retrieve (default: 3)
+    """
+    where_clause = {"category": category} if category else None
+
+    results = server_data.knowledge_base.query(
+        query_texts=[query],
+        n_results=max_results,
+        where=where_clause,
+        include=["documents", "metadatas"]
+    )
+
+    knowledge_parts = []
+    sources = set()
+
+    if results["documents"] and results["documents"][0]:
+        for doc, meta in zip(results["documents"][0], results["metadatas"][0]):
+            knowledge_parts.append(doc)
+            source = meta.get("source", "Unknown")
+            page = meta.get("page", "N/A")
+            sources.add((source, str(page)))
+
+    result = {
+        "knowledge": "\n\n---\n\n".join(knowledge_parts) if knowledge_parts else "No relevant documentation found.",
+        "sources": [f"{s} (page {p})" for s, p in sources],
+        "chunks_retrieved": len(knowledge_parts)
+    }
+
+    server_data.log_request("get_knowledge_for_query", {"category": category, "query": query}, result)
+    return json.dumps(result)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Customer Tools
+#
+# These tools manage customer data in the SQLite database — looking up
+# customer information and creating support tickets.
+#
+# The lookup_customer tool is essential for personalized responses. When
+# a customer asks about their order, we can look up their actual orders
+# and provide specific information rather than generic responses.
+# ─────────────────────────────────────────────────────────────────────────────
+
+@mcp.tool()
+def lookup_customer(email: str) -> str:
+    """Look up customer information by email address.
+
+    Returns customer details (name, tier, ticket count) and their
+    order history from the SQLite database.
+
+    Args:
+        email: Customer email address to look up
+    """
+    # ── MERGE SECTION: Customer Database Lookup ──────────────────────────
+    # TODO: Merge the customer lookup logic from the full solution.
     #
+    # This section queries the SQLite database to:
+    #   1. Find customer by email (case-insensitive)
+    #   2. Retrieve their orders from the orders table
+    #   3. Return structured JSON with customer info + order history
     #
-    # RESOURCES IN THIS SERVER:
+    # Key concept: MCP tools can integrate with databases to provide
+    # personalized responses based on real customer data.
+    # ─────────────────────────────────────────────────────────────────────
+    result = {"found": False, "email": email, "message": "Lookup not yet implemented"}
+
+    server_data.log_request("lookup_customer", {"email": email}, result)
+    return json.dumps(result)
+
+
+@mcp.tool()
+def create_support_ticket(customer_email: str, issue_type: str, description: str, priority: str = "medium") -> str:
+    """Create a new support ticket in the database.
+
+    Creates a ticket with auto-generated ID and timestamp.
+    Updates the customer's ticket count.
+
+    Args:
+        customer_email: Customer's email address
+        issue_type: Type of issue (e.g., 'account_security', 'device_troubleshooting')
+        description: Description of the issue
+        priority: Priority level ('low', 'medium', 'high') — default: 'medium'
+    """
+    # ── MERGE SECTION: Support Ticket Creation ───────────────────────────
+    # TODO: Merge the ticket creation logic from the full solution.
     #
-    # The RAG agent uses the config://llm resource to discover which
-    # LLM model to use for generating responses.
-    # ─────────────────────────────────────────────────────────────────────────
+    # This section creates a support ticket in SQLite:
+    #   1. Generate a unique ticket ID
+    #   2. Insert ticket into the tickets table
+    #   3. Update the customer's ticket count
+    #   4. Return the created ticket as JSON
+    #
+    # Key concept: MCP tools can write to databases, not just read.
+    # The agent can create tickets as part of the support workflow.
+    # ─────────────────────────────────────────────────────────────────────
+    result = {"error": "Ticket creation not yet implemented"}
 
-    def _setup_resources(self):
-        """
-        Register MCP resources for configuration and database info.
+    server_data.log_request("create_support_ticket", {"customer_email": customer_email, "issue_type": issue_type}, result)
+    return json.dumps(result)
 
-        """
 
-        @self.server.list_resources()
-        async def list_resources() -> List[types.Resource]:
-            """List available resources."""
-            return [
-                types.Resource(
-                    uri="config://llm",
-                    name="LLM Configuration",
-                    description="Current LLM model configuration",
-                    mimeType="application/json"
-                ),
-                types.Resource(
-                    uri="config://database",
-                    name="Customer Database Info",
-                    description="Customer database configuration and statistics",
-                    mimeType="application/json"
-                ),
-                types.Resource(
-                    uri="config://categories",
-                    name="Support Categories",
-                    description="Available support categories and their configurations",
-                    mimeType="application/json"
-                ),
-                types.Resource(
-                    uri="data://tickets",
-                    name="Support Tickets",
-                    description="Current support tickets in the system",
-                    mimeType="application/json"
-                )
-            ]
+# ─────────────────────────────────────────────────────────────────────────────
+# Statistics and Ticket Tools
+#
+# These tools provide server statistics and ticket management.
+# The get_server_stats tool is useful for the MCP Monitor tab in the UI
+# and for debugging.
+# ─────────────────────────────────────────────────────────────────────────────
 
-        @self.server.read_resource()
-        async def read_resource(uri: str) -> str:
-            """Read a specific resource."""
-            if uri == "config://llm":
-                }, indent=2)
+@mcp.tool()
+def get_server_stats() -> str:
+    """Get MCP server statistics and recent activity.
 
-            elif uri == "config://database":
+    Returns server health info, document counts, customer counts,
+    available tools, and recent request history.
+    """
+    stats = {
+        "server_status": "Active",
+        "llm_model": LLM_CONFIG["model_name"],
+        "knowledge_chunks": server_data.knowledge_base.count() if server_data.knowledge_base else 0,
+        "customers_in_db": server_data._get_customer_count(),
+        "database_type": "SQLite",
+        "database_path": str(server_data.db_path),
+        "total_tickets": server_data._get_ticket_count(),
+        "open_tickets": server_data._get_open_ticket_count(),
+        "support_categories": list(CANONICAL_QUERIES.keys()),
+        "total_requests": len(server_data.request_log),
+        "recent_requests": server_data.request_log[-10:],
+        "tools_available": [
+            "classify_query",
+            "get_query_template",
+            "list_categories",
+            "search_knowledge",
+            "get_knowledge_for_query",
+            "lookup_customer",
+            "create_support_ticket",
+            "get_tickets",
+            "get_server_stats"
+        ]
+    }
 
-                return json.dumps({
-                    "type": "SQLite",
-                    "path": str(self.db_path),
-                    "tables": ["customers", "orders", "tickets"],
-                    "customer_count": customer_count,
-                    "order_count": order_count,
-                    "ticket_count": ticket_count,
-                    "description": "SQLite database for customer, order, and ticket information"
-                }, indent=2)
+    server_data.log_request("get_server_stats", {}, stats)
+    return json.dumps(stats, indent=2)
 
-            elif uri == "config://categories":
-                categories = {}
-                for name, config in CANONICAL_QUERIES.items():
-                    categories[name] = {
-                        "description": config["description"],
-                        "example_queries": config["example_queries"],
-                        "keyword_count": len(config.get("keywords", []))
-                    }
-                return json.dumps({
-                    "categories": categories,
-                    "total_categories": len(categories)
-                }, indent=2)
 
-            elif uri == "data://tickets":
+@mcp.tool()
+def get_tickets(customer_email: str = "", status: str = "", limit: int = 10) -> str:
+    """Get support tickets with optional filters.
 
-                tickets = [
-                    {
-                        "id": row["id"],
-                        "customer_email": row["customer_email"],
-                        "issue_type": row["issue_type"],
-                        "description": row["description"],
-                        "priority": row["priority"],
-                        "status": row["status"],
-                        "created_at": row["created_at"],
-                        "assigned_agent": row["assigned_agent"]
-                    }
-                    for row in rows
-                ]
+    Retrieves tickets from the database, optionally filtered by
+    customer email and/or status.
 
-                return json.dumps({
-                    "tickets": tickets,
-                    "total_count": len(tickets),
-                    "open_count": len([t for t in tickets if t["status"] == "Open"])
-                }, indent=2)
+    Args:
+        customer_email: Filter by customer email (optional)
+        status: Filter by status — 'Open', 'Closed', etc. (optional)
+        limit: Maximum number of tickets to return (default: 10)
+    """
+    conn = server_data._get_db_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
 
-            else:
-                raise ValueError(f"Unknown resource: {uri}")
+    # Build query with optional filters
+    query = "SELECT * FROM tickets WHERE 1=1"
+    params = []
+
+    if customer_email:
+        query += " AND LOWER(customer_email) = ?"
+        params.append(customer_email.lower())
+
+    if status:
+        query += " AND status = ?"
+        params.append(status)
+
+    query += " ORDER BY created_at DESC LIMIT ?"
+    params.append(limit)
+
+    cursor.execute(query, params)
+    rows = cursor.fetchall()
+
+    tickets = [
+        {
+            "id": row["id"],
+            "customer_email": row["customer_email"],
+            "issue_type": row["issue_type"],
+            "description": row["description"],
+            "priority": row["priority"],
+            "status": row["status"],
+            "created_at": row["created_at"],
+            "assigned_agent": row["assigned_agent"]
+        }
+        for row in rows
+    ]
+
+    conn.close()
+
+    result = {
+        "tickets": tickets,
+        "count": len(tickets),
+        "filters": {
+            "customer_email": customer_email,
+            "status": status,
+            "limit": limit
+        }
+    }
+
+    server_data.log_request("get_tickets", {"customer_email": customer_email, "status": status}, result)
+    return json.dumps(result, indent=2)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Resource Registration
+#
+# MCP Resources are read-only data that clients can access. Unlike tools
+# (which perform actions), resources just expose data. Resources are
+# identified by URIs like "config://llm" or "data://tickets".
+#
+# RESOURCES IN THIS SERVER:
+#   config://llm        - LLM model configuration
+#   config://database   - Database statistics
+#   config://categories - Support category definitions
+#   data://tickets      - Current support tickets
+#
+# The RAG agent uses the config://llm resource to discover which
+# LLM model to use for generating responses.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── MERGE SECTION: MCP Resources ────────────────────────────────────────
+# TODO: Merge the MCP resource definitions from the full solution.
+#
+# Resources are read-only data that MCP clients can access, identified
+# by URIs like "config://llm" or "data://tickets". Unlike tools (which
+# perform actions), resources just expose data for the agent to read.
+#
+# This section defines 4 resources:
+#   @mcp.resource("config://llm")        - LLM model configuration
+#   @mcp.resource("config://database")   - Database statistics
+#   @mcp.resource("config://categories") - Support category definitions
+#   @mcp.resource("data://tickets")      - Current support tickets
+#
+# Key concept: MCP separates tools (actions) from resources (data).
+# The agent uses config://llm to discover which LLM model to use.
+# ─────────────────────────────────────────────────────────────────────────
 
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
@@ -1220,34 +1011,15 @@ class OmniTechSupportServer:
 # ║                                                                          ║
 # ║ Purpose: Start the MCP server and handle the stdio communication         ║
 # ║                                                                          ║
-# ║ HOW MCP COMMUNICATION WORKS:                                             ║     ║
+# ║ FastMCP handles all the protocol details:                                ║
+# ║   - stdio transport (JSON-RPC over stdin/stdout)                         ║
+# ║   - Tool schema generation from type hints                               ║
+# ║   - Tool dispatch to the right function                                  ║
+# ║   - Resource URI routing                                                 ║
 # ║                                                                          ║
 # ║ IMPORTANT: Never print to stdout! It will corrupt the JSON-RPC protocol. ║
 # ║ Always use: print("message", file=sys.stderr) or logger.info()           ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
-
-async def main():
-    """
-    Run the MCP server.
-
-    """
-    server_instance = OmniTechSupportServer()
-
-    # stdio_server() provides async streams for stdin/stdout communication
-    async with stdio_server() as (read_stream, write_stream):
-        await server_instance.server.run(
-            read_stream,
-            write_stream,
-            InitializationOptions(
-                server_name="omnitech-support",
-                server_version="1.0.0",
-                capabilities=server_instance.server.get_capabilities(
-                    notification_options=NotificationOptions(),
-                    experimental_capabilities={}
-                )
-            )
-        )
-
 
 if __name__ == "__main__":
     # ─────────────────────────────────────────────────────────────────────────
@@ -1262,5 +1034,5 @@ if __name__ == "__main__":
     print(f"Support categories: {list(CANONICAL_QUERIES.keys())}", file=sys.stderr)
     print("=" * 60, file=sys.stderr)
 
-    # Run the async main function
-    asyncio.run(main())
+    # FastMCP handles stdio transport, tool dispatch, and resource routing
+    mcp.run()

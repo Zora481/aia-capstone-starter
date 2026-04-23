@@ -82,20 +82,28 @@ def load_pdf_documents():
             continue
 
         file_path = KNOWLEDGE_BASE_DIR / filename
+        filename_without_ext = filename.replace('.pdf', '')
         try:
             with open(file_path, 'rb') as f:
                 pdf_reader = pypdf.PdfReader(f)
-                text = ""
-                for page in pdf_reader.pages:
-                    text += page.extract_text() + " "
+                page_count = 0
+                for page_num, page in enumerate(pdf_reader.pages, start=1):
+                    page_text = page.extract_text() or ""
+                    page_text = re.sub(r'\s+', ' ', page_text.strip())
 
-            text = re.sub(r'\s+', ' ', text.strip())
-            documents.append({
-                "id": filename.replace('.pdf', ''),
-                "text": text,
-                "source": filename
-            })
-            print(f"  ✓ Loaded: {filename} ({len(text)} chars)", file=sys.stderr)
+                    # Skip pages with very little text
+                    if len(page_text) < 50:
+                        continue
+
+                    documents.append({
+                        "id": f"{filename_without_ext}_page{page_num}",
+                        "text": page_text,
+                        "source": filename,
+                        "page": page_num
+                    })
+                    page_count += 1
+
+            print(f"  ✓ Loaded: {filename} ({page_count} pages)", file=sys.stderr)
 
         except Exception as e:
             print(f"  ✗ Failed to load {filename}: {e}", file=sys.stderr)
@@ -127,11 +135,11 @@ def setup_vector_store():
     for doc in documents:
         collection.add(
             documents=[doc["text"]],
-            metadatas=[{"source": doc["source"]}],
+            metadatas=[{"source": doc["source"], "page": doc["page"]}],
             ids=[doc["id"]]
         )
 
-    print(f"✓ Knowledge base ready: {collection.count()} documents loaded", file=sys.stderr)
+    print(f"✓ Knowledge base ready: {collection.count()} chunks loaded", file=sys.stderr)
     return collection
 
 
@@ -248,9 +256,11 @@ def search_knowledge(query: str, n_results: int = 2) -> str:
     search_results = []
     for i, doc in enumerate(results['documents'][0]):
         source = results['metadatas'][0][i].get('source', 'Unknown')
+        page_num = results['metadatas'][0][i].get('page', 'N/A')
         distance = results['distances'][0][i] if results.get('distances') else None
         search_results.append({
             "source": source,
+            "page": page_num,
             "content": doc[:1500],  # Truncate very long docs
             "relevance_score": round(1 - distance, 3) if distance is not None else None
         })

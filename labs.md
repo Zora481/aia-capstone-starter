@@ -223,41 +223,17 @@ code -d extra/mcp_server_full_solution.txt mcp_server.py
 
 <br><br>
 
-3. This is a large file with a lot of pieces. Just proceed through and observe and merge, being careful to merge all the changes. The information is just fyi if you're interested in what is implemented where in the code. Sections A-F below are just FYI if you want more written details about the sections. They do not require you to do any steps for them.
+3. The diff view will highlight 5 focused merge sections — each one teaches a key concept. Scroll through and merge each section, taking a moment to understand what it does. The sections are:
 
-  A. **Overview & Documentation** (Lines 1-78)
+  A. **Prompt Templates** — Look for the `TODO` strings in the CANONICAL_QUERIES dictionary. The full solution has detailed prompt templates with `{knowledge}` and `{query}` placeholders. These are how the RAG agent injects retrieved context into the LLM prompt for each category.
 
-  Header documentation explaining what MCP (Model Context Protocol) is, the server's purpose, architecture diagram, and how the client-server
-   communication works via stdio/JSON-RPC.
+  B. **Classification Algorithm** — The `classify_query` function body. The full solution implements multi-signal scoring: keyword matching (longer keywords get more weight) plus similarity to example queries. This is how the server decides which support category a question belongs to.
 
-  
-  B. **Imports** (Lines 80-136)
+  C. **Page-Level PDF Chunking** — Inside `_load_pdf_documents`, the full solution splits each PDF into per-page chunks instead of storing the entire PDF as one document. This gives ChromaDB more focused embeddings, so semantic search returns the specific page that answers the question rather than the entire manual.
 
-  Standard library, MCP library, ChromaDB, and pypdf imports with logging configuration.
+  D. **Customer Database Tools** — The `lookup_customer` and `create_support_ticket` function bodies. These show how MCP tools integrate with SQLite to provide personalized responses (looking up a customer's orders) and take actions (creating support tickets).
 
-  
-  C. **Section 1: Configuration and Constants** (Lines 138-186)
-
-  File paths (KNOWLEDGE_BASE_DIR, CUSTOMER_DB_PATH, SEED_DATA_PATH), LLM configuration, and DOCUMENT_CATEGORIES mapping PDFs to support
-  categories.
-
-  D. **Section 2: Canonical Query Definitions** (Lines 187-332)
-
-  The CANONICAL_QUERIES dictionary defining 5 support categories (account_security, device_troubleshooting, shipping_inquiry,
-  returns_refunds, general_support), each with description, prompt template, example queries, and keyword lists for classification.
-
-  E. **Section 3: MCP Server Class and Tool Definitions**
-
-  The OmniTechSupport class manages data and state (SQLite database, ChromaDB knowledge base, request logging).
-  Tool functions are defined outside the class using `@mcp.tool()` decorators — the same FastMCP pattern from the starter, just with more tools:
-  - `OmniTechSupport class`: Database setup, knowledge base setup, request logging
-  - `Classification Tools`: classify_query, get_query_template, list_categories (via @mcp.tool())
-  - `Knowledge Tools`: search_knowledge, get_knowledge_for_query (via @mcp.tool())
-  - `Customer Tools`: lookup_customer, create_support_ticket (via @mcp.tool())
-  - `Statistics/Ticket Tools`: get_server_stats, get_tickets (via @mcp.tool())
-  - `Resource Registration`: MCP resources via @mcp.resource() (config://llm, config://database, config://categories, data://tickets)
-
-  F. **Section 4: Main Entry Point** (Lines 1349-1407)
+  E. **MCP Resources** — Four `@mcp.resource()` definitions at the bottom of the file. Resources are read-only data (vs. tools which perform actions). The agent uses `config://llm` to discover which LLM model to use.
 
 <br><br>
 

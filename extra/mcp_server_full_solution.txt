@@ -558,6 +558,7 @@ class OmniTechSupport:
                 continue
 
             file_path = KNOWLEDGE_BASE_DIR / filename
+            filename_without_ext = filename.replace('.pdf', '')
 
             # Determine category from filename
             category = "general_support"
@@ -569,20 +570,25 @@ class OmniTechSupport:
             try:
                 with open(file_path, 'rb') as f:
                     pdf_reader = pypdf.PdfReader(f)
-                    text = ""
-                    for page in pdf_reader.pages:
-                        text += page.extract_text() + " "
+                    page_count = 0
+                    for page_num, page in enumerate(pdf_reader.pages, start=1):
+                        page_text = page.extract_text() or ""
+                        page_text = re.sub(r'\s+', ' ', page_text.strip())
 
-                text = re.sub(r'\s+', ' ', text.strip())
+                        # Skip pages with very little text
+                        if len(page_text) < 50:
+                            continue
 
-                documents.append({
-                    "id": filename.replace('.pdf', ''),
-                    "text": text,
-                    "category": category,
-                    "source": filename
-                })
+                        documents.append({
+                            "id": f"{filename_without_ext}_page{page_num}",
+                            "text": page_text,
+                            "category": category,
+                            "source": filename,
+                            "page": page_num
+                        })
+                        page_count += 1
 
-                logger.info(f"Loaded: {filename} -> {category} ({len(text)} chars)")
+                logger.info(f"Loaded: {filename} -> {category} ({page_count} pages)")
 
             except Exception as e:
                 logger.error(f"Failed to load {filename}: {e}")
@@ -609,12 +615,13 @@ class OmniTechSupport:
                 documents=[doc["text"]],
                 metadatas=[{
                     "category": doc["category"],
-                    "source": doc["source"]
+                    "source": doc["source"],
+                    "page": doc["page"]
                 }],
                 ids=[doc["id"]]
             )
 
-        logger.info(f"Knowledge base ready: {self.knowledge_base.count()} documents")
+        logger.info(f"Knowledge base ready: {self.knowledge_base.count()} chunks")
 
     # ─────────────────────────────────────────────────────────────────────────
     # Request Logging
@@ -827,6 +834,7 @@ def search_knowledge(query: str, category: str = "", max_results: int = 3) -> st
                 "content": doc[:500] + "..." if len(doc) > 500 else doc,
                 "category": meta.get("category", "unknown"),
                 "source": meta.get("source", "Unknown"),
+                "page": meta.get("page", "N/A"),
                 "distance": dist,
                 "similarity": round(1 / (1 + dist), 3)
             })
@@ -869,11 +877,13 @@ def get_knowledge_for_query(category: str, query: str, max_results: int = 3) -> 
     if results["documents"] and results["documents"][0]:
         for doc, meta in zip(results["documents"][0], results["metadatas"][0]):
             knowledge_parts.append(doc)
-            sources.add(meta.get("source", "Unknown"))
+            source = meta.get("source", "Unknown")
+            page = meta.get("page", "N/A")
+            sources.add((source, str(page)))
 
     result = {
         "knowledge": "\n\n---\n\n".join(knowledge_parts) if knowledge_parts else "No relevant documentation found.",
-        "sources": list(sources),
+        "sources": [f"{s} (page {p})" for s, p in sources],
         "chunks_retrieved": len(knowledge_parts)
     }
 
@@ -1014,7 +1024,7 @@ def get_server_stats() -> str:
     stats = {
         "server_status": "Active",
         "llm_model": LLM_CONFIG["model_name"],
-        "knowledge_documents": server_data.knowledge_base.count() if server_data.knowledge_base else 0,
+        "knowledge_chunks": server_data.knowledge_base.count() if server_data.knowledge_base else 0,
         "customers_in_db": server_data._get_customer_count(),
         "database_type": "SQLite",
         "database_path": str(server_data.db_path),
