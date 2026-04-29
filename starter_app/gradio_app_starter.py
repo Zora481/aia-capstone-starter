@@ -13,13 +13,13 @@ The agent acts as an orchestrator — all data operations go through the MCP ser
 
 import gradio as gr
 from pathlib import Path
-from rag_agent_starter import SyncAgent
+from agent_starter import SyncAgent
 
 # ═══════════════════════════════════════════════════════════════════════════
 # GLOBAL STATE
 # ═══════════════════════════════════════════════════════════════════════════
 
-# The agent handles all RAG + MCP functionality
+# The MCP server handles all RAG + MCP functionality
 agent = None
 
 # Load CSS from external file
