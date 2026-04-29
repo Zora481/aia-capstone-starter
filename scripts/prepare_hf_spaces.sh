@@ -14,7 +14,7 @@
 # Files included:
 #   - app.py              (HF Spaces entry point)
 #   - gradio_app.py       (Gradio UI)
-#   - rag_agent.py        (RAG agent logic)
+#   - agent.py            (agent logic)
 #   - mcp_server.py       (MCP server)
 #   - seed_data.json      (Initial database data)
 #   - requirements.txt    (Python dependencies - minimal for HF Spaces)
@@ -67,7 +67,7 @@ echo -e "${GREEN}Copying Python source files...${NC}"
 
 cp "$PROJECT_ROOT/app.py" "$OUTPUT_DIR/"
 cp "$PROJECT_ROOT/gradio_app.py" "$OUTPUT_DIR/"
-cp "$PROJECT_ROOT/rag_agent.py" "$OUTPUT_DIR/"
+cp "$PROJECT_ROOT/agent.py" "$OUTPUT_DIR/"
 cp "$PROJECT_ROOT/mcp_server.py" "$OUTPUT_DIR/"
 
 # ─────────────────────────────────────────────────────────────────────────────
