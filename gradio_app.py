@@ -33,16 +33,16 @@ from datetime import datetime  # Timestamps for chat messages
 from typing import Dict, List, Any  # Type hints for better code clarity
 
 # ─────────────────────────────────────────────────────────────────────────────
-# RAG Agent Import
-# Try to import the RAG agent - if it fails, the UI runs in "demo mode"
+# Agent Import
+# Try to import the agent - if it fails, the UI runs in "demo mode"
 # This allows testing the UI without the full backend running
 # ─────────────────────────────────────────────────────────────────────────────
 try:
-    from rag_agent import SyncAgent
+    from agent import SyncAgent
     AGENT_AVAILABLE = True
 except ImportError:
     AGENT_AVAILABLE = False
-    print("Warning: rag_agent not found. Running in demo mode.")
+    print("Warning: agent not found. Running in demo mode.")
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ SECTION 1: APPLICATION STATE                                             ║                                                                  ║         ║
