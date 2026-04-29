@@ -1,9 +1,9 @@
 # Capstone Project: Building a Customer Support Chatbot
 ## Enterprise AI Accelerator Workshop - Day 3 Capstone
-## Revision 2.1 - 03/22/26
+## Revision 3.0 - 04/29/26
 
 **Prerequisites:**
-- Completed Labs 1-5 in the main workshop (MCP fundamentals, classification server, RAG agent)
+- Completed Labs 1-5 in the main workshop (MCP fundamentals, classification server, agent)
 - Understanding of MCP protocol, classification workflow, and RAG architecture
 
 **Overview:**
@@ -24,7 +24,7 @@ In this capstone project, you will build a complete customer support chatbot wit
 
 **Lab 1 - Setting Up and Exploring the Starter Version**
 
-**Purpose: Explore the starter MCP server and RAG agent to understand MCP best practices — the server owns data and intelligence while the agent acts as an orchestrator.**
+**Purpose: Explore the starter MCP server and agent to understand MCP best practices — the server owns data and intelligence while the agent acts as an orchestrator.**
 
 1. Get your *HF_TOKEN* Hugging Face token value from Day 1 and set it.
 
@@ -44,7 +44,7 @@ source ~/.bashrc
 
 <br><br>
 
-2. The capstone starter project contains a *starter version* MCP server and RAG agent that demonstrates proper MCP architecture. Let's explore what we have. First, change into the starter_app subdirectory and let's look at what files we have to work with.
+2. The capstone starter project contains a *starter version* MCP server and agent that demonstrates proper MCP architecture. Let's explore what we have. First, change into the starter_app subdirectory and let's look at what files we have to work with.
 
 ```
 cd starter_app
@@ -53,7 +53,7 @@ ls -la
 
    You should see:
    - `mcp_server_starter.py` - MCP server that owns classification and knowledge base search
-   - `rag_agent_starter.py` - RAG agent that acts as an orchestrator (discovers and calls MCP tools)
+   - `agent_starter.py` - agent that acts as an orchestrator (discovers and calls MCP tools)
    - `gradio_app_starter.py` - Gradio web interface
    - `gradio_starter_styles.css` - style sheets for gradio web interface
    - `README_STARTER.md` - README file about the starter version
@@ -78,7 +78,7 @@ code mcp_server_starter.py
   
 <br><br>
 
-4. Now examine the RAG agent — notice how it's a lightweight **orchestrator**:
+4. Now examine the agent — notice how it's a lightweight **orchestrator**:
 
 ```
 code rag_agent_starter.py
@@ -225,7 +225,7 @@ code -d extra/mcp_server_full_solution.txt mcp_server.py
 
 3. The diff view will highlight 5 focused merge sections — each one teaches a key concept. Scroll through and merge each section, taking a moment to understand what it does. The sections are:
 
-  A. **Prompt Templates** — Look for the `TODO` strings in the CANONICAL_QUERIES dictionary. The full solution has detailed prompt templates with `{knowledge}` and `{query}` placeholders. These are how the RAG agent injects retrieved context into the LLM prompt for each category.
+  A. **Prompt Templates** — Look for the `TODO` strings in the CANONICAL_QUERIES dictionary. The full solution has detailed prompt templates with `{knowledge}` and `{query}` placeholders. These are how the agent injects retrieved context into the LLM prompt for each category.
 
   B. **Classification Algorithm** — The `classify_query` function body. The full solution implements multi-signal scoring: keyword matching (longer keywords get more weight) plus similarity to example queries. This is how the server decides which support category a question belongs to.
 
@@ -254,13 +254,13 @@ diff -q mcp_server.py extra/mcp_server_full_solution.txt && python -c "import mc
 </p>
 </br></br>
 
-**Lab 4 - The Full RAG Agent**
+**Lab 4 - The Full Agent**
 
-**Purpose: Building out the full RAG agent for the enhanced app.**
+**Purpose: Building out the full agent for the enhanced app.**
 
 > **What's new vs. the starter?** The starter agent is a simple orchestrator with a 4-step workflow (classify → search → build prompt → generate). The full version adds customer context integration (email-based lookup), security monitoring (prompt injection detection), intelligent query routing (support vs. exploratory), and a synchronous wrapper class for Gradio.
 
-1. In this lab, we'll use the usual compare and merge process to build out the full version of the RAG agent with the following features:
+1. In this lab, we'll use the usual compare and merge process to build out the full version of the agent with the following features:
 
 - Intelligent query routing (support vs. exploratory) (new)
 - 4-step classification workflow
@@ -288,7 +288,7 @@ code -d extra/rag_agent_full_solution.txt rag_agent.py
 
    A. **Header & Imports** (Lines 1-36)
 
-  Documentation header describing the full RAG agent with classification workflow, customer context integration, and Gradio support. Includes
+  Documentation header describing the full agent with classification workflow, customer context integration, and Gradio support. Includes
    imports for asyncio, MCP client, and HuggingFace InferenceClient.
 
   B. **Section 1: Configuration** (Lines 38-87)
@@ -301,7 +301,7 @@ code -d extra/rag_agent_full_solution.txt rag_agent.py
   - is_support_query(): Determines if a query is support-related vs exploratory using keyword matching and regex patterns
   - unwrap_mcp_result(): Extracts and parses JSON data from MCP result objects
 
-  D. **Section 3: RAG Agent Class** (Lines 133-707)
+  D. **Section 3: Agent Class** (Lines 133-707)
 
   The OmniTechAgent class containing:
   - `Security Methods`: _log_security_event() logs security events; _inspect_input() scans queries for suspicious patterns (prompt injection detection); get_security_log() and clear_security_log() for monitoring
@@ -334,7 +334,7 @@ code -d extra/rag_agent_full_solution.txt rag_agent.py
 5. When done, you can verify the syntax is valid with the command below:
 
 ```
-diff -q rag_agent.py extra/rag_agent_full_solution.txt && python -c "import rag_agent; print('RAG agent  OK')" || echo
+diff -q rag_agent.py extra/rag_agent_full_solution.txt && python -c "import rag_agent; print('agent  OK')" || echo
 ```
 
 ![Verifying syntax](./images/aia-3-60.png?raw=true "Verifying syntax")
