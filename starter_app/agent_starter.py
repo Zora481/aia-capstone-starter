@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Starter RAG Agent for OmniTech Support — Orchestrator Pattern
+Starter Agent for OmniTech Support — Orchestrator Pattern
 ==============================================================
 
 This starter version demonstrates MCP best practices:
@@ -90,7 +90,7 @@ def unwrap_mcp_result(result) -> dict | str:
 
 class SyncAgent:
     """
-    Orchestrator-pattern RAG Agent.
+    Orchestrator-pattern Agent.
 
     This agent does NOT own any data or classification logic.
     Instead, it:
@@ -423,10 +423,10 @@ JSON Response:"""
 # ═══════════════════════════════════════════════════════════════════════════
 
 async def interactive_agent():
-    """Run an interactive REPL for querying the RAG agent."""
+    """Run an interactive REPL for querying the agent."""
 
     print("\n" + "="*60)
-    print("OmniTech RAG Agent — Starter Version (Orchestrator Pattern)")
+    print("OmniTech Agent — Starter Version (Orchestrator Pattern)")
     print("="*60)
     print("\nInitializing agent with verbose output enabled...")
     print("This will show the complete workflow for each query.\n")
