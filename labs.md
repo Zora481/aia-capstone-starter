@@ -102,7 +102,7 @@ code agent_starter.py
 5. Let's run the agent in test mode. Note: the first LLM request may take 20-30 seconds while the model loads.
 
 ```
-python rag_agent_starter.py
+python agent_starter.py
 ```
 
    Try these queries:
