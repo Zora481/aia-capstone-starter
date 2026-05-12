@@ -1,6 +1,6 @@
 # Capstone Project: Building a Customer Support Chatbot
 ## Enterprise AI Accelerator Workshop - Day 3 Capstone
-## Revision 3.0 - 04/29/26
+## Revision 3.1 - 05/12/26
 
 **Prerequisites:**
 - Completed Labs 1-5 in the main workshop (MCP fundamentals, classification server, agent)
@@ -81,7 +81,7 @@ code mcp_server_starter.py
 4. Now examine the agent — notice how it's a lightweight **orchestrator**:
 
 ```
-code rag_agent_starter.py
+code agent_starter.py
 ```
 
    Scroll through and note the core parts:
