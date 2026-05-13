@@ -338,7 +338,7 @@ A. **Header & Imports** (Lines 1-36)
 5. When done, you can verify the syntax is valid with the command below:
 
 ```
-diff -q rag_agent.py extra/rag_agent_full_solution.txt && python -c "import rag_agent; print('agent  OK')" || echo
+diff -q agent.py extra/agent_full_solution.txt && python -c "import agent; print('agent  OK')" || echo
 ```
 
 ![Verifying syntax](./images/aia-3-60.png?raw=true "Verifying syntax")
@@ -386,7 +386,7 @@ code -d extra/gradio_app_solution.txt gradio_app.py
   A. **Header & Imports** (Lines 1-71)
 
   Documentation header describing the Gradio web interface with 6 tabs (Chat, Agent Dashboard, MCP Monitor, Knowledge Search, Tickets, Security).
-  Imports Gradio, JSON, datetime, and attempts to import SyncAgent from rag_agent.py with fallback to demo mode.
+  Imports Gradio, JSON, datetime, and attempts to import SyncAgent from agent.py with fallback to demo mode.
 
   B. **Section 1: Application State** (Lines 73-185)
 
@@ -646,7 +646,7 @@ git push
                                          │
                               ┌──────────▼──────────┐
                               │     SyncAgent       │
-                              │  (rag_agent.py)     │
+                              │     (agent.py)      │
                               │                     │
                               │  ┌───────────────┐  │
                               │  │ Security Log  │  │
