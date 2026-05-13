@@ -214,7 +214,7 @@ Alternatively, you can get to the running app, by switching to the *PORTS* tab (
 
 <br><br>
 
-2. Start the process by changing back to the root of the project and running the command below.
+2. Start the process by changing back to the starting directory of the project and running the command below.
 
 ```
 cd ..
@@ -565,7 +565,7 @@ I need to return my headphones
 
 <br><br>
 
-7. Now, in the root of the project in a terminal in the codespace, run the following commands to get setup to update the space. Replace HF_USERID with your actual Hugging Face userid. (If you named your space something other than "capstone", replace "capstone" in the commands below with the name of your space.)
+7. Now, in the starting directory of the project in a terminal in the codespace, run the following commands to get setup to update the space. Replace HF_USERID with your actual Hugging Face userid. (If you named your space something other than "capstone", replace "capstone" in the commands below with the name of your space.)
 
 ```
 git clone https://huggingface.co/spaces/*HF_USERID*/capstone
