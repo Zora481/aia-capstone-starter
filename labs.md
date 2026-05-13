@@ -1,6 +1,6 @@
 # Capstone Project: Building a Customer Support Chatbot
 ## Enterprise AI Accelerator Workshop - Day 3 Capstone
-## Revision 3.1 - 05/12/26
+## Revision 3.2 - 05/12/26
 
 **Prerequisites:**
 - Completed Labs 1-5 in the main workshop (MCP fundamentals, classification server, agent)
@@ -278,12 +278,12 @@ diff -q mcp_server.py extra/mcp_server_full_solution.txt && python -c "import mc
 2. Start the process by running the command below.
    
 ```
-code -d extra/rag_agent_full_solution.txt rag_agent.py
+code -d extra/agent_full_solution.txt agent.py
 ```
 
 <br>
 
-![Updating full agent](./images/aia-3-59.png?raw=true "Updating full agent")
+![Updating full agent](./images/aia-3-68.png?raw=true "Updating full agent")
 
 <br><br>
 
