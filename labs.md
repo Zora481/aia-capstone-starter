@@ -187,6 +187,10 @@ Alternatively, you can get to the running app, by switching to the *PORTS* tab (
 
 <br><br>
 
+8. You can use Ctrl+C to kill the process when done.
+
+<br><br>
+
 <p align="center">
 <b>[END OF LAB]</b>
 </p>
