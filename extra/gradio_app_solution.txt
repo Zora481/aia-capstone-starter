@@ -32,7 +32,7 @@ ARCHITECTURE
     │                      (manages agent)                         │
     │                              │                               │
     │                         SyncAgent                            │
-    │                     (from rag_agent.py)                      │
+    │                     (from agent.py)                      │
     │                              │                               │
     │                      MCP Server Tools                        │
     │                    (from mcp_server.py)                      │
@@ -46,7 +46,7 @@ Toggle "Developer Mode" checkbox to reveal debug tabs:
 - Knowledge Search: Query the vector database directly
 - Tickets: View support tickets created by the system
 
-This integrates with the RAG agent (rag_agent.py) and MCP server (mcp_server.py).
+This integrates with the agent (agent.py) and MCP server (mcp_server.py).
 """
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -64,11 +64,11 @@ from typing import Dict, List, Any  # Type hints for better code clarity
 # This allows testing the UI without the full backend running
 # ─────────────────────────────────────────────────────────────────────────────
 try:
-    from rag_agent import SyncAgent
+    from agent import SyncAgent
     AGENT_AVAILABLE = True
 except ImportError:
     AGENT_AVAILABLE = False
-    print("Warning: rag_agent not found. Running in demo mode.")
+    print("Warning: agent not found. Running in demo mode.")
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ SECTION 1: APPLICATION STATE                                             ║
