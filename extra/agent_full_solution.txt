@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OmniTech Customer Support RAG Agent - FULL VERSION
+OmniTech Customer Support Agent - FULL VERSION
 ═══════════════════════════════════════════════════════════════════════════════
 
 Complete agent with:
@@ -131,11 +131,11 @@ def unwrap_mcp_result(obj):
 
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
-# ║ 3. RAG Agent Class                                                       ║
+# ║ 3. Agent Class                                                       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 class OmniTechAgent:
-    """RAG Agent for OmniTech Customer Support using MCP."""
+    """Agent for OmniTech Customer Support using MCP."""
 
     def __init__(self):
         self.session: Optional[ClientSession] = None
