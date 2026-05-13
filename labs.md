@@ -290,7 +290,7 @@ code -d extra/agent_full_solution.txt agent.py
 3. This is a large file with a lot of pieces. Just proceed through and observe and merge, being careful to merge all the changes. The information is just fyi if you're interested in what is implemented where in the code. Sections A-F below are just FYI if you want more written details about the sections. They do not require you to do any steps for them.
 
 
-   A. **Header & Imports** (Lines 1-36)
+A. **Header & Imports** (Lines 1-36)
 
   Documentation header describing the full agent with classification workflow, customer context integration, and Gradio support. Includes
    imports for asyncio, MCP client, and HuggingFace InferenceClient.
