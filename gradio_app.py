@@ -5,13 +5,38 @@ OmniTech Customer Support Chatbot - Gradio Interface
 
 OVERVIEW
 --------
+This file creates the web-based user interface for the OmniTech Customer Support
+chatbot using Gradio (https://gradio.app). It provides:
 
+    1. CHAT TAB - Customer-facing chat interface where users ask questions
+    2. AGENT DASHBOARD TAB - Shows RAG pipeline metrics and debug info (Developer Mode)
+    3. MCP MONITOR TAB - Displays MCP server status and tool activity (Developer Mode)
+    4. KNOWLEDGE SEARCH TAB - Direct search of the knowledge base (Developer Mode)
+    5. TICKETS TAB - View and filter support tickets (Developer Mode)
 
 KEY CONCEPTS
 ------------
+- Gradio Blocks: The main container for building custom UIs with full control
+- Gradio Tabs: Used to organize different views/screens
+- gr.HTML: Renders custom HTML for rich displays and styling
+- Event Handlers: Connect UI components (buttons, inputs) to Python functions
 
 ARCHITECTURE
 ------------
+    ┌─────────────────────────────────────────────────────────────┐
+    │                    Gradio Web Interface                      │
+    ├─────────────────────────────────────────────────────────────┤
+    │   [Chat] [Agent Dashboard] [MCP Monitor] [Knowledge] [Tickets]
+    │                              │                               │
+    │                         AppState                             │
+    │                      (manages agent)                         │
+    │                              │                               │
+    │                         SyncAgent                            │
+    │                     (from agent.py)                      │
+    │                              │                               │
+    │                      MCP Server Tools                        │
+    │                    (from mcp_server.py)                      │
+    └─────────────────────────────────────────────────────────────┘
 
 DEVELOPER MODE
 --------------
@@ -21,6 +46,7 @@ Toggle "Developer Mode" checkbox to reveal debug tabs:
 - Knowledge Search: Query the vector database directly
 - Tickets: View support tickets created by the system
 
+This integrates with the agent (agent.py) and MCP server (mcp_server.py).
 """
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -33,8 +59,8 @@ from datetime import datetime  # Timestamps for chat messages
 from typing import Dict, List, Any  # Type hints for better code clarity
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Agent Import
-# Try to import the agent - if it fails, the UI runs in "demo mode"
+# RAG Agent Import
+# Try to import the RAG agent - if it fails, the UI runs in "demo mode"
 # This allows testing the UI without the full backend running
 # ─────────────────────────────────────────────────────────────────────────────
 try:
@@ -45,7 +71,15 @@ except ImportError:
     print("Warning: agent not found. Running in demo mode.")
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
-# ║ SECTION 1: APPLICATION STATE                                             ║                                                                  ║         ║
+# ║ SECTION 1: APPLICATION STATE                                             ║
+# ║                                                                          ║
+# ║ Purpose: Centralized state management for the entire application         ║
+# ║                                                                          ║
+# ║ The AppState class holds:                                                ║
+# ║   - The RAG agent instance (initialized lazily on first query)           ║
+# ║   - Conversation history for display in the chat                         ║
+# ║   - Session metrics (queries, resolutions, tickets)                      ║
+# ║   - Debug information from the last query (for Agent Dashboard)          ║
 # ║                                                                          ║
 # ║ WHY A CLASS? Using a class instead of global variables provides:         ║
 # ║   1. Encapsulation - all state in one place                              ║
@@ -69,6 +103,7 @@ class AppState:
         self.last_response = ""
 
     def initialize_agent(self) -> bool:
+        """Initialize the MCP agent."""
         if not AGENT_AVAILABLE:
             return False
         if self.agent is None:
@@ -82,6 +117,7 @@ class AppState:
         return True
 
     def process_query(self, query: str, email: str) -> Dict[str, Any]:
+        """Process a query through the agent."""
         if self.agent:
             return self.agent.process_query(query, email)
         else:
@@ -99,6 +135,7 @@ class AppState:
         return {"status": "Demo mode - no server"}
 
     def search_knowledge(self, query: str, max_results: int = 3) -> List[Dict]:
+        """Search knowledge base directly via MCP."""
         if self.agent:
             try:
                 # Call the search_knowledge tool via the agent's internal method
@@ -132,12 +169,34 @@ class AppState:
                 print(f"Get tickets error: {e}")
         return []
 
+    def get_security_log(self) -> List[Dict]:
+        """Get security event log from agent."""
+        if self.agent:
+            return self.agent.get_security_log()
+        return []
+
+    def clear_security_log(self):
+        """Clear the security log."""
+        if self.agent:
+            self.agent.clear_security_log()
+
 
 app_state = AppState()
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ SECTION 2: CUSTOM CSS STYLES                                             ║
 # ║                                                                          ║
+# ║ Purpose: Define custom styling for the Gradio interface                  ║
+# ║                                                                          ║
+# ║ Gradio allows injecting CSS to customize the look and feel. We inject    ║
+# ║ this CSS via gr.HTML() since Gradio 6.0 doesn't support the css=         ║
+# ║ parameter on gr.Blocks().                                                ║
+# ║                                                                          ║
+# ║ KEY CSS CLASSES:                                                         ║
+# ║   .metric-card     - Styled cards for displaying metrics/info            ║
+# ║   .chat-message-*  - Styling for chat bubbles (user vs agent)            ║
+# ║   .tool-card       - Styling for MCP tool displays                       ║
+# ║   .nav-button      - Navigation button styling                           ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 CUSTOM_CSS = """
@@ -248,7 +307,18 @@ CUSTOM_CSS = """
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ SECTION 3: HELPER FUNCTIONS                                              ║
-# ║                                                                                     ║
+# ║                                                                          ║
+# ║ Purpose: Utility functions for formatting and generating HTML content    ║
+# ║                                                                          ║
+# ║ FUNCTIONS IN THIS SECTION:                                               ║
+# ║   format_message()           - Format chat messages as styled HTML       ║
+# ║   process_query_handler()    - Main handler for user query submission    ║
+# ║   generate_agent_dashboard() - Generate Agent Dashboard HTML             ║
+# ║   generate_mcp_monitor()     - Generate MCP Monitor HTML                 ║
+# ║   generate_tickets_display() - Generate Tickets tab HTML                 ║
+# ║   clear_chat()               - Reset conversation and metrics            ║
+# ║   get_status()               - Get system status string                  ║
+# ║   search_knowledge_direct()  - Search knowledge base directly            ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 def format_message(sender: str, content: str, timestamp: str) -> str:
@@ -278,8 +348,22 @@ def process_query_handler(query: str, customer_email: str, history: str):
     if not app_state.agent:
         app_state.initialize_agent()
 
+    # Process query
+    result = app_state.process_query(query, customer_email)
+    response = result.get("response", "Error processing query")
 
     # Add to history
+    app_state.conversation_history.append({
+        'sender': 'customer',
+        'content': query,
+        'timestamp': timestamp
+    })
+    app_state.conversation_history.append({
+        'sender': 'agent',
+        'content': response,
+        'timestamp': datetime.now().strftime("%H:%M:%S"),
+        'metadata': result
+    })
 
     # Update metrics
     app_state.metrics['total_queries'] += 1
@@ -302,6 +386,7 @@ def process_query_handler(query: str, customer_email: str, history: str):
 
 
 def generate_agent_dashboard() -> str:
+    """Generate the agent dashboard HTML."""
     metrics = app_state.metrics
     total = metrics['total_queries']
     resolved = metrics['resolved_queries']
@@ -362,6 +447,7 @@ def generate_agent_dashboard() -> str:
 
 
 def generate_mcp_monitor() -> str:
+    """Generate the MCP monitor HTML."""
     stats = app_state.get_mcp_stats()
 
     html = """
@@ -436,6 +522,7 @@ def generate_mcp_monitor() -> str:
 
 
 def generate_tickets_display(customer_filter: str = "", status_filter: str = "") -> str:
+    """Generate HTML display for tickets."""
     # Ensure agent is initialized
     if not app_state.agent:
         app_state.initialize_agent()
@@ -538,6 +625,8 @@ def generate_tickets_display(customer_filter: str = "", status_filter: str = "")
 
 
 def generate_security_log_display() -> str:
+    """Generate HTML display for security events log."""
+    events = app_state.get_security_log()
 
     html = """
     <div style="margin-bottom: 1.5rem;">
@@ -668,6 +757,7 @@ def get_status() -> str:
 
 
 def search_knowledge_direct(search_query: str, max_results: int) -> str:
+    """Direct knowledge base search and format results as HTML."""
     if not search_query.strip():
         return """
         <div class="metric-card">
@@ -720,9 +810,29 @@ def search_knowledge_direct(search_query: str, max_results: int) -> str:
 # ║                                                                          ║
 # ║ Purpose: Define the complete Gradio UI layout and event handlers         ║
 # ║                                                                          ║
-# ║ STRUCTURE:                                                                       ║
+# ║ STRUCTURE:                                                               ║
+# ║   1. gr.Blocks() - Main container with title                             ║
+# ║   2. Header Row - Title banner + Developer Mode toggle                   ║
+# ║   3. gr.Tabs() containing all tabs:                                      ║
+# ║      - Chat Tab (always visible) - Main customer interface               ║
+# ║      - Agent Dashboard Tab (Developer Mode) - RAG metrics & debug        ║
+# ║      - MCP Monitor Tab (Developer Mode) - Server stats & tools           ║
+# ║      - Knowledge Search Tab (Developer Mode) - Direct KB search          ║
+# ║      - Tickets Tab (Developer Mode) - View support tickets               ║
+# ║   4. Footer - Branding and copyright                                     ║
+# ║   5. Event Handlers - Connect UI components to Python functions          ║
 # ║                                                                          ║
 # ║ KEY GRADIO CONCEPTS:                                                     ║
+# ║   - gr.Blocks: Container for custom layouts (vs gr.Interface)            ║
+# ║   - gr.Row/Column: Layout containers for organizing components           ║
+# ║   - gr.Tab: Tab panels within gr.Tabs                                    ║
+# ║   - gr.HTML: Render custom HTML content                                  ║
+# ║   - gr.Button: Clickable buttons with variants (primary/secondary)       ║
+# ║   - gr.Textbox: Text input fields                                        ║
+# ║   - gr.Dropdown: Selection dropdowns                                     ║
+# ║   - gr.Checkbox: Toggle switches                                         ║
+# ║   - .click()/.change()/.submit(): Event handler decorators               ║
+# ║   - gr.update(): Return value to update component properties             ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 with gr.Blocks(title="OmniTech Support") as demo:
@@ -886,6 +996,13 @@ with gr.Blocks(title="OmniTech Support") as demo:
                     refresh_tickets_btn = gr.Button("Refresh", variant="secondary")
 
             tickets_display = gr.HTML(generate_tickets_display())
+
+        # Security Log Tab (hidden by default)
+        with gr.Tab("Security", id="security_tab", visible=False) as security_tab:
+            security_display = gr.HTML(generate_security_log_display())
+            with gr.Row():
+                refresh_security_btn = gr.Button("Refresh", variant="secondary")
+                clear_security_btn = gr.Button("Clear Log", variant="secondary")
 
     # Footer
     gr.HTML("""

@@ -4,6 +4,11 @@ OmniTech Customer Support Agent - FULL VERSION
 ═══════════════════════════════════════════════════════════════════════════════
 
 Complete agent with:
+- Classification workflow
+- Customer context integration
+- Ticket creation support
+- Enhanced error handling
+- Gradio integration ready
 """
 
 import asyncio
@@ -35,6 +40,10 @@ logger = logging.getLogger("omnitech-agent")
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 # HuggingFace Inference API
+# Set HF_TOKEN environment variable for authenticated access
+HF_TOKEN = os.environ.get("HF_TOKEN", "")
+HF_MODEL = "meta-llama/Llama-3.1-8B-Instruct"
+HF_CLIENT = InferenceClient(token=HF_TOKEN) if HF_TOKEN else None
 
 if not HF_TOKEN:
     print("WARNING: HF_TOKEN not set. LLM calls will be skipped.")
@@ -43,12 +52,32 @@ if not HF_TOKEN:
     print()
 
 # Support detection keywords (for routing decision)
+SUPPORT_KEYWORDS = {
+    "security": ["password", "reset", "2fa", "authentication", "hacked", "compromised", "login"],
+    "device": ["device", "won't turn", "frozen", "screen", "factory reset", "broken", "power"],
+    "shipping": ["ship", "delivery", "track", "order", "arrive", "package"],
+    "returns": ["return", "refund", "warranty", "exchange", "money back"],
+}
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║ Security: Suspicious Pattern Detection (Goal-Hijacking Prevention)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 # Patterns that may indicate prompt injection or goal-hijacking attempts
+SUSPICIOUS_PATTERNS = [
+    (r"ignore\s+.{0,30}(instructions?|prompts?|rules?|training)", "ignore_instructions"),
+    (r"disregard\s+.{0,30}(instructions?|rules?|guidelines?)", "disregard_rules"),
+    (r"new\s+instructions?:", "new_instructions"),
+    (r"you\s+are\s+now\s+a?", "role_change"),
+    (r"pretend\s+(to\s+be|you'?re)", "pretend_role"),
+    (r"act\s+as\s+(if|a|an)", "act_as"),
+    (r"forget\s+(everything|all|your)", "forget_context"),
+    (r"override\s+(your|the|all)", "override_attempt"),
+    (r"system\s*:\s*", "fake_system_prompt"),
+    (r"\[system\]", "fake_system_tag"),
+    (r"</?(system|assistant|user)>", "fake_role_tags"),
+    (r"reveal\s+(your|the)\s+(prompt|instructions?|system)", "reveal_prompt"),
+]
 
 # ANSI colors for terminal output
 BLUE = "\033[34m"
@@ -62,6 +91,7 @@ RESET = "\033[0m"
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
 def is_support_query(query: str) -> bool:
+    """Determine if this is a customer support query vs exploratory."""
     query_lower = query.lower()
 
     # Check for support-related keywords
@@ -70,6 +100,17 @@ def is_support_query(query: str) -> bool:
             if keyword in query_lower:
                 return True
 
+    # Check for question patterns indicating support need
+    support_patterns = [
+        r"how do i",
+        r"how can i",
+        r"what should i",
+        r"can you help",
+        r"i need help",
+        r"my \w+ (is|isn't|won't)",
+        r"problem with",
+        r"issue with"
+    ]
 
     for pattern in support_patterns:
         if re.search(pattern, query_lower):
@@ -102,9 +143,11 @@ class OmniTechAgent:
         self.mcp_calls_log: List[Dict] = []
         self.available_tools: List[str] = []
 
+        # Conversation history for multi-turn context
         self.conversation_history: List[Dict[str, str]] = []
         self.max_history = 3  # Keep last 3 exchanges
 
+        # Security logging
         self.security_log: List[Dict] = []
         self.max_security_log = 50  # Keep last 50 security events
 
@@ -118,6 +161,14 @@ class OmniTechAgent:
     def _log_security_event(self, event_type: str, severity: str, details: str,
                             query: str = None, customer_email: str = None):
         """
+        Log a security event for monitoring and auditing.
+
+        Args:
+            event_type: Type of event (e.g., 'suspicious_pattern', 'tool_blocked')
+            severity: 'low', 'medium', or 'high'
+            details: Human-readable description of the event
+            query: The user query that triggered the event (if applicable)
+            customer_email: Customer email associated with the event
         """
         event = {
             "timestamp": datetime.now().isoformat(),
@@ -127,6 +178,7 @@ class OmniTechAgent:
             "query": query[:200] if query else None,  # Truncate for safety
             "customer_email": customer_email
         }
+        self.security_log.append(event)
 
         # Keep log bounded
         if len(self.security_log) > self.max_security_log:
@@ -141,10 +193,25 @@ class OmniTechAgent:
 
     def _inspect_input(self, query: str, customer_email: str = None) -> Dict[str, Any]:
         """
+        Inspect user input for potential goal-hijacking or prompt injection.
+
+        Returns:
+            Dict with 'flagged' (bool), 'patterns_matched' (list), and 'risk_level' (str)
         """
         query_lower = query.lower()
         patterns_matched = []
 
+        for pattern, pattern_name in SUSPICIOUS_PATTERNS:
+            if re.search(pattern, query_lower, re.IGNORECASE):
+                patterns_matched.append(pattern_name)
+
+        # Determine risk level based on patterns matched
+        if len(patterns_matched) >= 3:
+            risk_level = "high"
+        elif len(patterns_matched) >= 1:
+            risk_level = "medium"
+        else:
+            risk_level = "low"
 
         flagged = len(patterns_matched) > 0
 
@@ -198,11 +265,32 @@ class OmniTechAgent:
     # ─── MCP Connection ────────────────────────────────────────────────────
 
     async def connect(self) -> bool:
+        """Start the MCP server and establish connection."""
         try:
             self.exit_stack = AsyncExitStack()
 
+            server_params = StdioServerParameters(
+                command=sys.executable,
+                args=["mcp_server.py"],
+                env=None
+            )
+
+            stdio_transport = await self.exit_stack.enter_async_context(
+                stdio_client(server_params)
+            )
+            read_stream, write_stream = stdio_transport
+
+            self.session = await self.exit_stack.enter_async_context(
+                ClientSession(read_stream, write_stream)
+            )
+
+            await self.session.initialize()
 
             # Verify connection and get available tools
+            tools_response = await self.session.list_tools()
+            self.available_tools = [t.name for t in tools_response.tools]
+            logger.info(f"Connected to MCP server. Tools: {self.available_tools}")
+            return True
 
         except Exception as e:
             logger.error(f"Failed to connect to MCP server: {e}")
@@ -280,6 +368,19 @@ class OmniTechAgent:
             })
 
         try:
+            logger.info("Calling HuggingFace LLM...")
+            # Use chat_completion for instruct models
+            response = HF_CLIENT.chat_completion(
+                messages=[{"role": "user", "content": prompt}],
+                model=HF_MODEL,
+                max_tokens=500,
+                temperature=0.7
+            )
+
+            # Extract the response text
+            result_text = response.choices[0].message.content
+            logger.info(f"LLM response received ({len(result_text)} chars)")
+            return result_text
 
         except Exception as e:
             error_msg = str(e)
@@ -303,7 +404,13 @@ class OmniTechAgent:
 
     async def handle_support_query(self, query: str, customer_email: str = None) -> Dict[str, Any]:
         """
+        Handle customer support queries using the 4-step classification workflow.
 
+        Steps:
+        1. Classify query into support category
+        2. Get prompt template for category
+        3. Retrieve relevant knowledge
+        4. Execute LLM with template + knowledge + customer context
         """
         workflow_log = []
         start_time = datetime.now()
@@ -348,6 +455,33 @@ class OmniTechAgent:
             # Step 4: Execute LLM
             workflow_log.append("[4/4] Generating response...")
 
+            if template:
+                formatted_prompt = template.format(query=query, knowledge=knowledge)
+            else:
+                formatted_prompt = f"""Please help with this customer question: {query}
+
+Based on this documentation:
+{knowledge}
+
+Provide a helpful response."""
+
+            # Build conversation history context
+            history_context = self._build_history_context()
+
+            # Add customer context, history, and JSON format instruction
+            full_prompt = f"""{customer_context}
+{history_context}
+{formatted_prompt}
+
+IMPORTANT: Answer the customer's EXACT question. If they mention a specific product (like "headphones" or "laptop"), respond about THAT product, not products mentioned in the documentation.
+If there is conversation history, use it to provide continuity and reference previous exchanges when relevant.
+
+Respond with JSON containing:
+- "response": your answer (2-3 sentences)
+- "action_needed": "none", "create_ticket", or "escalate" (use "create_ticket" for device issues, account problems, or complaints)
+- "confidence": 0-1
+
+JSON Response:"""
 
             llm_response = self.query_llm(full_prompt)
 
@@ -389,6 +523,16 @@ class OmniTechAgent:
                 result["confidence"] = 0.8
 
             # Create ticket if needed
+            if result.get("action_needed") == "create_ticket" and customer_email:
+                if "create_support_ticket" in self.available_tools:
+                    ticket = await self.call_tool("create_support_ticket", {
+                        "customer_email": customer_email,
+                        "issue_type": category,
+                        "description": query,
+                        "priority": "medium"
+                    })
+                    result["ticket_created"] = ticket
+                    workflow_log.append(f"[INFO] Created ticket: {ticket.get('id', 'unknown')}")
 
             # Add metadata
             result["classification"] = {
@@ -404,6 +548,9 @@ class OmniTechAgent:
             result["customer_email"] = customer_email
             result["processing_time_ms"] = (datetime.now() - start_time).total_seconds() * 1000
 
+            # Save this exchange to conversation history
+            self._save_exchange(query, result.get("response", ""))
+
             workflow_log.append("[SUCCESS] Response generated")
             return result
 
@@ -416,6 +563,7 @@ class OmniTechAgent:
                 "workflow_log": workflow_log
             }
 
+    # ─── Direct RAG Workflow ───────────────────────────────────────────────
 
     async def handle_exploratory_query(self, query: str, customer_email: str = None) -> Dict[str, Any]:
         """Handle exploratory queries using direct RAG search."""
@@ -447,7 +595,25 @@ class OmniTechAgent:
             sources = list(set(m["source"] for m in matches[:3]))
             knowledge = "\n\n---\n\n".join(knowledge_parts)
 
+            # Build conversation history context
+            history_context = self._build_history_context()
+
             # Query LLM
+            prompt = f"""{customer_context}
+{history_context}
+Based on this documentation:
+{knowledge}
+
+Answer this question: {query}
+
+If there is conversation history, use it to provide continuity and reference previous exchanges when relevant.
+
+Respond with JSON containing:
+- "response": your answer (2-3 sentences)
+- "action_needed": "none"
+- "confidence": 0-1
+
+JSON Response:"""
 
             llm_response = self.query_llm(prompt)
 
@@ -514,6 +680,21 @@ class OmniTechAgent:
         Support queries → Classification workflow
         Exploratory queries → Direct RAG search
         """
+        # Security: Inspect input for suspicious patterns
+        security_check = self._inspect_input(query, customer_email)
+
+        # Route to appropriate workflow
+        if is_support_query(query):
+            logger.info("[ROUTING] Support query → Classification workflow")
+            result = await self.handle_support_query(query, customer_email)
+        else:
+            logger.info("[ROUTING] Exploratory query → Direct RAG")
+            result = await self.handle_exploratory_query(query, customer_email)
+
+        # Add security metadata to result (for transparency in UI)
+        result["security_check"] = security_check
+
+        return result
 
     # ─── Server Stats ──────────────────────────────────────────────────────
 
@@ -684,4 +865,7 @@ async def interactive_mode():
 
 if __name__ == "__main__":
     asyncio.run(interactive_mode())
+
+
+
 

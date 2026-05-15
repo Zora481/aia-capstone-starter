@@ -216,7 +216,20 @@ DOCUMENT_CATEGORIES = {
 CANONICAL_QUERIES = {
     "account_security": {
         "description": "Account security, passwords, 2FA, and account recovery",
-        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
+        "prompt_template": """You are an OmniTech customer support specialist focused on account security.
+
+Based on the following documentation:
+{knowledge}
+
+Please help the customer with their security-related question: {query}
+
+Provide a clear, helpful response that:
+1. Directly addresses their security concern
+2. Includes step-by-step instructions if applicable
+3. Emphasizes security best practices
+4. Offers additional security tips when relevant
+
+Be professional, reassuring, and thorough.""",
         "example_queries": [
             "How do I reset my password?",
             "Can you help me set up two-factor authentication?",
@@ -229,7 +242,20 @@ CANONICAL_QUERIES = {
 
     "device_troubleshooting": {
         "description": "Technical issues, device problems, and troubleshooting",
-        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
+        "prompt_template": """You are an OmniTech technical support specialist.
+
+Based on the following troubleshooting documentation:
+{knowledge}
+
+Please help the customer with their device issue: {query}
+
+Provide a clear troubleshooting response that:
+1. Identifies the likely cause of the problem
+2. Offers step-by-step troubleshooting instructions
+3. Suggests preventive measures
+4. Indicates when professional repair might be needed
+
+Be patient, technical but accessible, and thorough.""",
         "example_queries": [
             "My device won't turn on",
             "How do I perform a factory reset?",
@@ -242,7 +268,20 @@ CANONICAL_QUERIES = {
 
     "shipping_inquiry": {
         "description": "Order tracking, delivery times, and shipping information",
-        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
+        "prompt_template": """You are an OmniTech shipping and logistics specialist.
+
+Based on the following shipping documentation:
+{knowledge}
+
+Please help the customer with their shipping question: {query}
+
+Provide helpful shipping information that:
+1. Answers their specific shipping question
+2. Provides relevant timeframes and policies
+3. Explains tracking and delivery options
+4. Mentions any special considerations
+
+Be informative, precise with timeframes, and helpful.""",
         "example_queries": [
             "When will my order arrive?",
             "Do you ship internationally?",
@@ -254,7 +293,20 @@ CANONICAL_QUERIES = {
 
     "returns_refunds": {
         "description": "Return policies, refunds, warranties, and exchanges",
-        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
+        "prompt_template": """You are an OmniTech returns and warranty specialist.
+
+Based on the following returns policy documentation:
+{knowledge}
+
+Please help the customer with their returns/warranty question: {query}
+
+Provide a clear response about returns that:
+1. Explains the relevant policy clearly
+2. States timeframes and conditions
+3. Describes the return/refund process
+4. Mentions warranty coverage if applicable
+
+Be understanding, clear about policies, and helpful.""",
         "example_queries": [
             "What is your return policy?",
             "How long do I have to return a product?",
@@ -266,7 +318,14 @@ CANONICAL_QUERIES = {
 
     "general_support": {
         "description": "General customer assistance and other inquiries",
-        "prompt_template": "TODO: Merge the category-specific prompt template from the full solution",
+        "prompt_template": """You are an OmniTech customer support representative.
+
+Based on the following documentation:
+{knowledge}
+
+Please help the customer with their question: {query}
+
+Provide a helpful, professional response that addresses their needs.""",
         "example_queries": [
             "How do I contact customer support?",
             "Tell me about OmniTech products",
@@ -511,24 +570,25 @@ class OmniTechSupport:
             try:
                 with open(file_path, 'rb') as f:
                     pdf_reader = pypdf.PdfReader(f)
+                    page_count = 0
+                    for page_num, page in enumerate(pdf_reader.pages, start=1):
+                        page_text = page.extract_text() or ""
+                        page_text = re.sub(r'\s+', ' ', page_text.strip())
 
-                    # ── MERGE SECTION: Page-Level Chunking ───────────────────
-                    # TODO: Merge the page-level chunking logic from the full
-                    # solution.
-                    #
-                    # This section splits each PDF into per-page chunks:
-                    #   1. Iterate through each page of the PDF
-                    #   2. Extract and clean the text from each page
-                    #   3. Skip pages with very little text (< 50 chars)
-                    #   4. Create a document entry per page with metadata
-                    #      (source filename, page number, category)
-                    #
-                    # Key concept: Page-level chunking gives better semantic
-                    # search results than storing entire PDFs as single docs.
-                    # ─────────────────────────────────────────────────────────
-                    pass  # Replace with page-level chunking logic
+                        # Skip pages with very little text
+                        if len(page_text) < 50:
+                            continue
 
-                logger.info(f"Loaded: {filename} -> {category} (chunking not yet implemented)")
+                        documents.append({
+                            "id": f"{filename_without_ext}_page{page_num}",
+                            "text": page_text,
+                            "category": category,
+                            "source": filename,
+                            "page": page_num
+                        })
+                        page_count += 1
+
+                logger.info(f"Loaded: {filename} -> {category} ({page_count} pages)")
 
             except Exception as e:
                 logger.error(f"Failed to load {filename}: {e}")
@@ -628,23 +688,60 @@ def classify_query(user_query: str) -> str:
     Args:
         user_query: The customer's query to classify
     """
-    # ── MERGE SECTION: Classification Algorithm ──────────────────────────
-    # TODO: Merge the classification scoring logic from the full solution.
-    #
-    # This section implements multi-signal query classification:
-    #   1. Score each category by keyword matching (longer keywords = higher weight)
-    #   2. Also check similarity to example queries (secondary signal)
-    #   3. Find the best match and calculate confidence score
-    #   4. Return suggested category with alternatives
-    #
-    # Key concept: The server owns classification logic, not the agent.
-    # ─────────────────────────────────────────────────────────────────────
-    result = {
-        "suggested_query": "general_support",
-        "confidence": 0.3,
-        "alternatives": [],
-        "reason": "Classification not yet implemented"
-    }
+    user_lower = user_query.lower()
+    scores = {}
+
+    # Score based on keyword matching (primary signal)
+    for query_name, config in CANONICAL_QUERIES.items():
+        score = 0
+        keywords = config.get("keywords", [])
+
+        for keyword in keywords:
+            if keyword in user_lower:
+                # Give higher weight to longer/more specific keywords
+                score += len(keyword.split())
+
+        scores[query_name] = score
+
+    # Also check example queries (secondary signal, weighted lower)
+    for query_name, config in CANONICAL_QUERIES.items():
+        for example in config["example_queries"]:
+            # Only count content words, not common words like "how", "do", "i", "my"
+            stop_words = {"how", "do", "i", "my", "the", "a", "an", "is", "it", "to", "can", "you", "what"}
+            example_words = set(example.lower().split()) - stop_words
+            user_words = set(user_lower.split()) - stop_words
+            overlap = len(example_words.intersection(user_words))
+            if overlap > 0 and example_words:
+                similarity = overlap / len(example_words)
+                # Add to score instead of replacing (weighted at 0.5)
+                scores[query_name] = scores.get(query_name, 0) + (similarity * 0.5)
+
+    # Find best match
+    if not scores or max(scores.values()) == 0:
+        result = {
+            "suggested_query": "general_support",
+            "confidence": 0.3,
+            "alternatives": [],
+            "reason": "No specific category matched"
+        }
+    else:
+        best_query = max(scores, key=scores.get)
+        best_score = scores[best_query]
+        # Normalize confidence: score of 2+ keywords = high confidence
+        confidence = min(best_score / 2.0, 1.0)
+
+        alternatives = [
+            {"query": name, "score": round(score, 3)}
+            for name, score in sorted(scores.items(), key=lambda x: x[1], reverse=True)
+            if score > 0 and name != best_query
+        ][:2]
+
+        result = {
+            "suggested_query": best_query,
+            "confidence": round(confidence, 3),
+            "alternatives": alternatives,
+            "reason": f"Matched to {best_query}"
+        }
 
     server_data.log_request("classify_query", {"user_query": user_query}, result)
     return json.dumps(result)
@@ -815,19 +912,46 @@ def lookup_customer(email: str) -> str:
     Args:
         email: Customer email address to look up
     """
-    # ── MERGE SECTION: Customer Database Lookup ──────────────────────────
-    # TODO: Merge the customer lookup logic from the full solution.
-    #
-    # This section queries the SQLite database to:
-    #   1. Find customer by email (case-insensitive)
-    #   2. Retrieve their orders from the orders table
-    #   3. Return structured JSON with customer info + order history
-    #
-    # Key concept: MCP tools can integrate with databases to provide
-    # personalized responses based on real customer data.
-    # ─────────────────────────────────────────────────────────────────────
-    result = {"found": False, "email": email, "message": "Lookup not yet implemented"}
+    email_lower = email.lower()
 
+    conn = server_data._get_db_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+
+    # Get customer info
+    cursor.execute(
+        "SELECT email, name, tier, support_tickets FROM customers WHERE LOWER(email) = ?",
+        (email_lower,)
+    )
+    customer_row = cursor.fetchone()
+
+    if customer_row:
+        # Get customer's orders
+        cursor.execute(
+            "SELECT id, order_date, product, status FROM orders WHERE LOWER(customer_email) = ?",
+            (email_lower,)
+        )
+        orders = [
+            {"id": row["id"], "date": row["order_date"], "product": row["product"], "status": row["status"]}
+            for row in cursor.fetchall()
+        ]
+
+        result = {
+            "found": True,
+            "email": customer_row["email"],
+            "name": customer_row["name"],
+            "tier": customer_row["tier"],
+            "support_tickets": customer_row["support_tickets"],
+            "orders": orders
+        }
+    else:
+        result = {
+            "found": False,
+            "email": email,
+            "message": "Customer not found in database"
+        }
+
+    conn.close()
     server_data.log_request("lookup_customer", {"email": email}, result)
     return json.dumps(result)
 
@@ -845,22 +969,41 @@ def create_support_ticket(customer_email: str, issue_type: str, description: str
         description: Description of the issue
         priority: Priority level ('low', 'medium', 'high') — default: 'medium'
     """
-    # ── MERGE SECTION: Support Ticket Creation ───────────────────────────
-    # TODO: Merge the ticket creation logic from the full solution.
-    #
-    # This section creates a support ticket in SQLite:
-    #   1. Generate a unique ticket ID
-    #   2. Insert ticket into the tickets table
-    #   3. Update the customer's ticket count
-    #   4. Return the created ticket as JSON
-    #
-    # Key concept: MCP tools can write to databases, not just read.
-    # The agent can create tickets as part of the support workflow.
-    # ─────────────────────────────────────────────────────────────────────
-    result = {"error": "Ticket creation not yet implemented"}
+    ticket_id = server_data._generate_ticket_id()
+    created_at = datetime.now().isoformat()
 
-    server_data.log_request("create_support_ticket", {"customer_email": customer_email, "issue_type": issue_type}, result)
-    return json.dumps(result)
+    conn = server_data._get_db_connection()
+    cursor = conn.cursor()
+
+    # Insert ticket into database
+    cursor.execute("""
+        INSERT INTO tickets (id, customer_email, issue_type, description, priority, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'Open', ?)
+    """, (ticket_id, customer_email, issue_type, description, priority, created_at))
+
+    # Update customer's ticket count if they exist
+    cursor.execute(
+        "UPDATE customers SET support_tickets = support_tickets + 1 WHERE LOWER(email) = ?",
+        (customer_email.lower(),)
+    )
+
+    conn.commit()
+    conn.close()
+
+    ticket = {
+        "id": ticket_id,
+        "customer_email": customer_email,
+        "issue_type": issue_type,
+        "description": description,
+        "priority": priority,
+        "status": "Open",
+        "created_at": created_at,
+        "assigned_agent": None
+    }
+
+    logger.info(f"Created ticket {ticket_id} for {customer_email}")
+    server_data.log_request("create_support_ticket", {"customer_email": customer_email, "issue_type": issue_type}, ticket)
+    return json.dumps(ticket)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -988,22 +1131,89 @@ def get_tickets(customer_email: str = "", status: str = "", limit: int = 10) -> 
 # LLM model to use for generating responses.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── MERGE SECTION: MCP Resources ────────────────────────────────────────
-# TODO: Merge the MCP resource definitions from the full solution.
-#
-# Resources are read-only data that MCP clients can access, identified
-# by URIs like "config://llm" or "data://tickets". Unlike tools (which
-# perform actions), resources just expose data for the agent to read.
-#
-# This section defines 4 resources:
-#   @mcp.resource("config://llm")        - LLM model configuration
-#   @mcp.resource("config://database")   - Database statistics
-#   @mcp.resource("config://categories") - Support category definitions
-#   @mcp.resource("data://tickets")      - Current support tickets
-#
-# Key concept: MCP separates tools (actions) from resources (data).
-# The agent uses config://llm to discover which LLM model to use.
-# ─────────────────────────────────────────────────────────────────────────
+@mcp.resource("config://llm")
+def get_llm_config() -> str:
+    """Current LLM model configuration."""
+    return json.dumps({
+        "model_name": LLM_CONFIG["model_name"],
+        "provider": LLM_CONFIG["provider"],
+        "inference_endpoint": LLM_CONFIG["inference_endpoint"],
+        "description": "HuggingFace Inference API with Llama model"
+    }, indent=2)
+
+
+@mcp.resource("config://database")
+def get_database_config() -> str:
+    """Customer database configuration and statistics."""
+    conn = server_data._get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM customers")
+    customer_count = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM orders")
+    order_count = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM tickets")
+    ticket_count = cursor.fetchone()[0]
+    conn.close()
+
+    return json.dumps({
+        "type": "SQLite",
+        "path": str(server_data.db_path),
+        "tables": ["customers", "orders", "tickets"],
+        "customer_count": customer_count,
+        "order_count": order_count,
+        "ticket_count": ticket_count,
+        "description": "SQLite database for customer, order, and ticket information"
+    }, indent=2)
+
+
+@mcp.resource("config://categories")
+def get_categories_config() -> str:
+    """Available support categories and their configurations."""
+    categories = {}
+    for name, config in CANONICAL_QUERIES.items():
+        categories[name] = {
+            "description": config["description"],
+            "example_queries": config["example_queries"],
+            "keyword_count": len(config.get("keywords", []))
+        }
+    return json.dumps({
+        "categories": categories,
+        "total_categories": len(categories)
+    }, indent=2)
+
+
+@mcp.resource("data://tickets")
+def get_tickets_data() -> str:
+    """Current support tickets in the system."""
+    conn = server_data._get_db_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, customer_email, issue_type, description, priority, status, created_at, assigned_agent
+        FROM tickets ORDER BY created_at DESC LIMIT 50
+    """)
+    rows = cursor.fetchall()
+    conn.close()
+
+    tickets = [
+        {
+            "id": row["id"],
+            "customer_email": row["customer_email"],
+            "issue_type": row["issue_type"],
+            "description": row["description"],
+            "priority": row["priority"],
+            "status": row["status"],
+            "created_at": row["created_at"],
+            "assigned_agent": row["assigned_agent"]
+        }
+        for row in rows
+    ]
+
+    return json.dumps({
+        "tickets": tickets,
+        "total_count": len(tickets),
+        "open_count": len([t for t in tickets if t["status"] == "Open"])
+    }, indent=2)
 
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
